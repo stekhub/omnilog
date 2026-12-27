@@ -109,6 +109,7 @@
     <string name="open_calendar">Open calendar</string>
     <string name="ai_photo">AI photo</string>
     <string name="nothing_logged">Nothing logged</string>
+    <string name="added_to">Added to %1$s</string>
     <string name="add_to">Add to %1$s</string>
     <string name="entry_removed">Entry deleted</string>
     <string name="edit_entry">Edit entry</string>
@@ -127,6 +128,8 @@
     <!-- Calendar -->
     <string name="previous_month">Previous month</string>
     <string name="next_month">Next month</string>
+    <string name="within_goal">Within calorie goal</string>
+    <string name="over_goal">More than 5% over</string>
     <string name="gym_day">Gym day</string>
     <string name="gym_days">Gym days</string>
     <string name="avg_kcal">Avg. kcal</string>

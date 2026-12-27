@@ -6,6 +6,10 @@ import kotlin.math.roundToInt
 data class Targets(val kcal: Int, val proteinG: Int, val carbsG: Int, val fatG: Int)
 
 object CalorieCalculator {
+    private const val TOLERANCE = 1.05
+
+    /** True once a day is more than 5 % above its goal. Eating less than the goal never counts as missing it. */
+    fun isOverGoal(kcal: Double, goal: Int) = kcal > goal * TOLERANCE
 
     /** Basal metabolic rate, Mifflin-St Jeor equation. */
     fun bmr(weightKg: Double, heightCm: Double, age: Int, sex: Sex): Double =

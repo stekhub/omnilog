@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +54,7 @@ import com.omnilog.app.data.repo.FoodRepository
 import com.omnilog.app.data.repo.ProfileRepository
 import com.omnilog.app.data.repo.TrainingRepository
 import com.omnilog.app.data.steps.StepRepository
+import com.omnilog.app.domain.CalorieCalculator
 import com.omnilog.app.ui.components.AppCard
 import com.omnilog.app.ui.components.GaugeRing
 import com.omnilog.app.ui.components.ProgressLine
@@ -179,8 +181,12 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
     val future = date.isAfter(today)
     val colors = MaterialTheme.metrics
     val shape = MaterialTheme.shapes.small
+    val goal = ui.kcalGoal
+    val over = if (kcal != null && goal != null) CalorieCalculator.isOverGoal(kcal, goal) else null
+    val background = if (future) Color.Transparent else dayColor(over)
     val description = listOfNotNull(
         date.full(), kcal?.let { stringResource(R.string.kcal_value, it.grouped()) },
+        over?.let { stringResource(if (it) R.string.over_goal else R.string.within_goal) },
         steps?.let { count ->
             ui.stepGoal?.let { stringResource(R.string.steps_of_goal, count.grouped(), it.grouped()) }
                 ?: stringResource(R.string.steps_value, count.grouped())
@@ -190,7 +196,7 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
 
     Column(
         modifier.heightIn(min = 88.dp).clip(shape)
-            .background(if (future) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(background)
             .then(if (date == today) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
             .clickable(enabled = !future) { onOpenDay(date) }
             .alpha(if (future) 0.4f else 1f)
@@ -198,7 +204,6 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
             .padding(vertical = 5.dp),
         Arrangement.spacedBy(1.dp), Alignment.CenterHorizontally,
     ) {
-        val goal = ui.kcalGoal
         if (kcal != null && goal != null) {
             GaugeRing((kcal / goal).toFloat(), colors.calories, Modifier.size(30.dp), 3.dp, 360f) { DayNumber(date) }
         } else {
@@ -214,6 +219,18 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
             if (gym) Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(14.dp), tint = colors.training)
         }
     }
+}
+
+/** Green for a day within its calorie goal, red for one [over] it, neutral without any food logged. */
+@Composable
+private fun dayColor(over: Boolean?): Color {
+    val neutral = MaterialTheme.colorScheme.surfaceContainerLow
+    val tint = when (over) {
+        null -> return neutral
+        true -> MaterialTheme.metrics.over
+        false -> MaterialTheme.metrics.calories
+    }
+    return tint.copy(alpha = 0.22f).compositeOver(neutral)
 }
 
 @Composable
@@ -239,7 +256,14 @@ private fun Legend() {
             Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(14.dp), tint = colors.training)
         }
     }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        LegendItem(stringResource(R.string.within_goal)) { DaySwatch(over = false) }
+        LegendItem(stringResource(R.string.over_goal)) { DaySwatch(over = true) }
+    }
 }
+
+@Composable
+private fun DaySwatch(over: Boolean) = Box(Modifier.size(14.dp).clip(MaterialTheme.shapes.extraSmall).background(dayColor(over)))
 
 @Composable
 private fun LegendItem(label: String, mark: @Composable () -> Unit) {

@@ -11,6 +11,7 @@ import com.omnilog.app.domain.StepReading
 import com.omnilog.app.domain.WeightGoal
 import com.omnilog.app.ui.components.Scale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,12 @@ class CalorieCalculatorTest {
     @Test fun `bmr follows Mifflin-St Jeor`() {
         assertEquals(1780.0, CalorieCalculator.bmr(80.0, 180.0, 30, Sex.MALE), 0.01)
         assertEquals(1345.25, CalorieCalculator.bmr(60.0, 165.0, 25, Sex.FEMALE), 0.01)
+    }
+
+    @Test fun `a day is over its goal only above five percent`() {
+        assertFalse(CalorieCalculator.isOverGoal(900.0, 2000))
+        assertFalse(CalorieCalculator.isOverGoal(2100.0, 2000))
+        assertTrue(CalorieCalculator.isOverGoal(2101.0, 2000))
     }
 
     @Test fun `proposal applies activity and goal`() {

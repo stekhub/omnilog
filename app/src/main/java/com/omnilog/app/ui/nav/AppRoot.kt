@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -79,6 +80,7 @@ fun AppRoot(onboarded: Boolean) {
     // The day screen is always the root. The other tabs sit on top of it, so "back" leads to the day.
     val backStack = rememberNavBackStack(DayKey)
     var selectedDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var photoSavedTo by rememberSaveable { mutableStateOf<Meal?>(null) }
     val current = backStack.lastOrNull()
     val currentTab = Tab.entries.firstOrNull { it.key == current }
 
@@ -119,13 +121,16 @@ fun AppRoot(onboarded: Boolean) {
                     }
                     entry<AddFoodKey> { key ->
                         AddFoodScreen(
-                            LocalDate.ofEpochDay(key.day), key.meal, onBack = ::back,
-                            onPhoto = { back(); open(AiMealKey(key.day, key.meal)) },
+                            LocalDate.ofEpochDay(key.day), key.meal, photoSavedTo, { photoSavedTo = null }, onBack = ::back,
+                            onPhoto = { open(AiMealKey(key.day, it)) },
                         )
                     }
                     entry<AiMealKey> { key ->
                         AiMealScreen(
-                            LocalDate.ofEpochDay(key.day), key.meal, onBack = ::back, onOpenOptions = { openTab(OptionsKey) },
+                            LocalDate.ofEpochDay(key.day), key.meal, onBack = ::back,
+                            // With a meal it was opened from the adding screen, which then confirms the save.
+                            onSaved = { back(); if (key.meal != null) photoSavedTo = it },
+                            onOpenOptions = { openTab(OptionsKey) },
                         )
                     }
                     entry<WorkoutKey> { key -> WorkoutScreen(key.id, onBack = ::back) }

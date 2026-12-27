@@ -82,7 +82,8 @@ import java.time.LocalDate
 
 @Composable
 fun AiMealScreen(
-    day: LocalDate, initialMeal: Meal?, onBack: () -> Unit, onOpenOptions: () -> Unit, viewModel: AiMealViewModel = hiltViewModel(),
+    day: LocalDate, initialMeal: Meal?, onBack: () -> Unit, onSaved: (Meal) -> Unit, onOpenOptions: () -> Unit,
+    viewModel: AiMealViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hasKey by viewModel.hasKey.collectAsStateWithLifecycle()
@@ -116,7 +117,7 @@ fun AiMealScreen(
                     )
                 }
                 if (ui.items == null) DetailsStage(ui, viewModel)
-                else ReviewStage(ui, viewModel, meal) { viewModel.save(day, it, onBack) }
+                else ReviewStage(ui, viewModel, meal) { target -> viewModel.save(day, target) { onSaved(target) } }
             }
         }
     }

@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -94,10 +96,13 @@ import com.omnilog.app.ui.day.NutritionForm
 import com.omnilog.app.ui.day.SheetButtons
 import com.omnilog.app.ui.theme.metrics
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
+/** Stays open after adding, so several foods can go in one after another. [photoSavedTo] is set when AI photo returns. */
 @Composable
 fun AddFoodScreen(
-    day: LocalDate, initialMeal: Meal, onBack: () -> Unit, onPhoto: () -> Unit, viewModel: AddFoodViewModel = hiltViewModel(),
+    day: LocalDate, initialMeal: Meal, photoSavedTo: Meal?, onPhotoSavedShown: () -> Unit, onBack: () -> Unit,
+    onPhoto: (Meal) -> Unit, viewModel: AddFoodViewModel = hiltViewModel(),
 ) {
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     var scanning by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +116,21 @@ fun AddFoodScreen(
     val scanProblem by viewModel.scanProblem.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+
+    fun showAdded(to: Meal) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(resources.getString(R.string.added_to, resources.getString(to.label)))
+        }
+    }
+    LaunchedEffect(photoSavedTo) {
+        if (photoSavedTo != null) {
+            showAdded(photoSavedTo)
+            onPhotoSavedShown()
+        }
+    }
 
     val problemText = scanProblem?.let {
         stringResource(if (it == ScanProblem.NOT_FOUND) R.string.barcode_not_found else R.string.barcode_failed)
@@ -158,7 +178,7 @@ fun AddFoodScreen(
             )
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                 QuickAction(Icons.Rounded.QrCodeScanner, stringResource(R.string.scan), Modifier.weight(1f)) { scanning = true }
-                QuickAction(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo), Modifier.weight(1f), onPhoto)
+                QuickAction(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo), Modifier.weight(1f)) { onPhoto(meal) }
                 QuickAction(Icons.Rounded.Edit, stringResource(R.string.manual), Modifier.weight(1f)) { manual = true }
             }
             val state = search
@@ -216,11 +236,11 @@ fun AddFoodScreen(
     picked?.let { food ->
         PortionSheet(
             food, onDismiss = { viewModel.pick(null) }, onFavorite = { viewModel.toggleFavorite(food) },
-            onAdd = { grams -> viewModel.add(day, meal, food, grams) { viewModel.pick(null); onBack() } },
+            onAdd = { grams -> viewModel.add(day, meal, food, grams) { viewModel.pick(null); showAdded(meal) } },
         )
     }
     if (manual) ManualSheet(onDismiss = { manual = false }) { name, grams, macros, remember ->
-        viewModel.addManual(day, meal, name, grams, macros, remember) { manual = false; onBack() }
+        viewModel.addManual(day, meal, name, grams, macros, remember) { manual = false; showAdded(meal) }
     }
 }
 
