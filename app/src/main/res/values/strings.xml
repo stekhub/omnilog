@@ -47,6 +47,7 @@
     <string name="kilograms">%1$s kg</string>
     <string name="steps">Steps</string>
     <string name="steps_value">%1$s steps</string>
+    <string name="steps_of_goal">%1$s of %2$s steps</string>
     <string name="of_steps">of %1$s steps</string>
     <string name="steps_per_day">steps / day</string>
     <string name="volume_value">%1$s kg volume</string>

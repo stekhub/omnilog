@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,7 @@ import com.omnilog.app.data.repo.TrainingRepository
 import com.omnilog.app.data.steps.StepRepository
 import com.omnilog.app.ui.components.AppCard
 import com.omnilog.app.ui.components.GaugeRing
+import com.omnilog.app.ui.components.ProgressLine
 import com.omnilog.app.ui.components.compact
 import com.omnilog.app.ui.components.full
 import com.omnilog.app.ui.components.grouped
@@ -75,7 +77,7 @@ import javax.inject.Inject
 
 data class MonthUi(
     val kcal: Map<Long, Double> = emptyMap(), val steps: Map<Long, Double> = emptyMap(), val gym: Set<Long> = emptySet(),
-    val kcalGoal: Int? = null,
+    val kcalGoal: Int? = null, val stepGoal: Int? = null,
 )
 
 @HiltViewModel
@@ -91,7 +93,10 @@ class CalendarViewModel @Inject constructor(
         combine(
             foods.macrosPerDay(from, to), steps.stepsPerDay(from, to), trainings.gymDays(from, to), profiles.profile,
         ) { food, steps, gym, profile ->
-            MonthUi(food.associate { it.day to it.kcal }, steps.associate { it.day to it.value }, gym.toSet(), profile?.kcalGoal)
+            MonthUi(
+                food.associate { it.day to it.kcal }, steps.associate { it.day to it.value }, gym.toSet(),
+                profile?.kcalGoal, profile?.stepGoal,
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUi())
     }
 }
@@ -176,7 +181,11 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
     val shape = MaterialTheme.shapes.small
     val description = listOfNotNull(
         date.full(), kcal?.let { stringResource(R.string.kcal_value, it.grouped()) },
-        steps?.let { stringResource(R.string.steps_value, it.grouped()) }, stringResource(R.string.gym_day).takeIf { gym },
+        steps?.let { count ->
+            ui.stepGoal?.let { stringResource(R.string.steps_of_goal, count.grouped(), it.grouped()) }
+                ?: stringResource(R.string.steps_value, count.grouped())
+        },
+        stringResource(R.string.gym_day).takeIf { gym },
     ).joinToString()
 
     Column(
@@ -197,6 +206,10 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
         }
         CellValue(kcal?.grouped(), colors.calories)
         CellValue(steps?.compact(), colors.steps)
+        val stepGoal = ui.stepGoal
+        Box(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp).height(4.dp)) {
+            if (steps != null && stepGoal != null) ProgressLine((steps / stepGoal).toFloat(), colors.steps, height = 4.dp)
+        }
         Box(Modifier.size(14.dp)) {
             if (gym) Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(14.dp), tint = colors.training)
         }
