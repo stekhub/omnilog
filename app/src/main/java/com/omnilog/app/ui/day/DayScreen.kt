@@ -88,7 +88,6 @@ import com.omnilog.app.ui.components.title
 import com.omnilog.app.ui.theme.metrics
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalTime
 
 private sealed interface Sheet {
     data class Entry(val entry: FoodEntryEntity) : Sheet
@@ -99,7 +98,7 @@ private sealed interface Sheet {
 @Composable
 fun DayScreen(
     day: LocalDate, onDayChange: (LocalDate) -> Unit, onOpenCalendar: () -> Unit,
-    onAddFood: (LocalDate, Meal) -> Unit, onAiMeal: (LocalDate, Meal) -> Unit,
+    onAddFood: (LocalDate, Meal) -> Unit, onAiMeal: (LocalDate) -> Unit,
     onOpenWorkout: (Long) -> Unit, onCreatePlan: () -> Unit, viewModel: DayViewModel = hiltViewModel(),
 ) {
     var today by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
@@ -176,7 +175,7 @@ fun DayScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { onAiMeal(day, Meal.forHour(LocalTime.now().hour)) },
+                onClick = { onAiMeal(day) },
                 icon = { Icon(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo)) }, text = { Text(stringResource(R.string.ai_photo)) },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             )

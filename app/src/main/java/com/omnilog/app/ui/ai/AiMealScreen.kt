@@ -74,13 +74,15 @@ import com.omnilog.app.ui.components.BackButton
 import com.omnilog.app.ui.components.CameraPreview
 import com.omnilog.app.ui.components.MacroSummary
 import com.omnilog.app.ui.components.NumberField
+import com.omnilog.app.ui.components.icon
+import com.omnilog.app.ui.components.label
 import com.omnilog.app.ui.day.NutritionFields
 import com.omnilog.app.ui.food.MealPicker
 import java.time.LocalDate
 
 @Composable
 fun AiMealScreen(
-    day: LocalDate, initialMeal: Meal, onBack: () -> Unit, onOpenOptions: () -> Unit, viewModel: AiMealViewModel = hiltViewModel(),
+    day: LocalDate, initialMeal: Meal?, onBack: () -> Unit, onOpenOptions: () -> Unit, viewModel: AiMealViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hasKey by viewModel.hasKey.collectAsStateWithLifecycle()
@@ -95,7 +97,8 @@ fun AiMealScreen(
         else -> Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { MealPicker(meal) { meal = it } }, navigationIcon = { BackButton(::back) },
+                    title = { meal?.let { m -> MealPicker(m) { meal = it } } ?: Text(stringResource(R.string.ai_photo)) },
+                    navigationIcon = { BackButton(::back) },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
             },
@@ -113,7 +116,7 @@ fun AiMealScreen(
                     )
                 }
                 if (ui.items == null) DetailsStage(ui, viewModel)
-                else ReviewStage(ui, viewModel) { viewModel.save(day, meal, onBack) }
+                else ReviewStage(ui, viewModel, meal) { viewModel.save(day, it, onBack) }
             }
         }
     }
@@ -211,7 +214,7 @@ private fun DetailsStage(ui: AiUi, viewModel: AiMealViewModel) {
 }
 
 @Composable
-private fun ReviewStage(ui: AiUi, viewModel: AiMealViewModel, onSave: () -> Unit) {
+private fun ReviewStage(ui: AiUi, viewModel: AiMealViewModel, meal: Meal?, onSave: (Meal) -> Unit) {
     val items = ui.items.orEmpty()
     AppCard(Modifier.fillMaxWidth()) {
         MacroSummary(ui.total)
@@ -240,9 +243,33 @@ private fun ReviewStage(ui: AiUi, viewModel: AiMealViewModel, onSave: () -> Unit
             }
         }
     }
-    Button(
-        onSave, Modifier.fillMaxWidth().height(56.dp), enabled = ui.canSave,
-    ) { Text(stringResource(R.string.add_to_diary)) }
+    if (meal == null) MealButtons(ui.canSave, onSave)
+    else Button({ onSave(meal) }, Modifier.fillMaxWidth().height(56.dp), enabled = ui.canSave) {
+        Text(stringResource(R.string.add_to_diary))
+    }
+}
+
+/** One button per meal. Tapping it saves right away. */
+@Composable
+private fun MealButtons(enabled: Boolean, onPick: (Meal) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.add_to_which_meal), style = MaterialTheme.typography.titleMedium)
+        Meal.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { meal ->
+                    val name = stringResource(meal.label)
+                    val description = stringResource(R.string.add_to, name)
+                    Button(
+                        { onPick(meal) }, Modifier.weight(1f).height(56.dp).semantics { contentDescription = description },
+                        enabled = enabled,
+                    ) {
+                        Icon(meal.icon, null, Modifier.size(20.dp))
+                        Text(name, Modifier.padding(start = 8.dp), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

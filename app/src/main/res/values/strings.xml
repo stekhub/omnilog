@@ -185,6 +185,7 @@
     <string name="confidence_high">High confidence.</string>
     <string name="confidence_medium">Medium confidence.</string>
     <string name="confidence_low">Low confidence, please check the amounts.</string>
+    <string name="add_to_which_meal">Which meal should this go in?</string>
     <string name="add_to_diary">Add to diary</string>
     <string name="key_needed">Add your Claude API key</string>
     <string name="key_needed_text">Photo estimates run on your own Claude account. Create a key in the Claude Console and save it in Options.</string>

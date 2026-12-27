@@ -1,16 +1,6 @@
 package com.omnilog.app.domain
 
-enum class Meal { BREAKFAST, LUNCH, DINNER, SNACK;
-    companion object {
-        /** Sensible default meal for the current hour of day. */
-        fun forHour(hour: Int): Meal = when (hour) {
-            in 4..10 -> BREAKFAST
-            in 11..14 -> LUNCH
-            in 17..21 -> DINNER
-            else -> SNACK
-        }
-    }
-}
+enum class Meal { BREAKFAST, LUNCH, DINNER, SNACK }
 
 enum class Sex { FEMALE, MALE }
 

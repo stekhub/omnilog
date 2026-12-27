@@ -56,7 +56,8 @@ import java.time.LocalDate
 @Serializable data object AnalyticsKey : NavKey
 @Serializable data object OptionsKey : NavKey
 @Serializable data class AddFoodKey(val day: Long, val meal: Meal) : NavKey
-@Serializable data class AiMealKey(val day: Long, val meal: Meal) : NavKey
+/** Without a [meal] the person picks one when saving. */
+@Serializable data class AiMealKey(val day: Long, val meal: Meal? = null) : NavKey
 @Serializable data class WorkoutKey(val id: Long) : NavKey
 @Serializable data object GoalsKey : NavKey
 @Serializable data object PlansKey : NavKey
@@ -104,7 +105,7 @@ fun AppRoot(onboarded: Boolean) {
                             onDayChange = { selectedDay = it.toEpochDay() },
                             onOpenCalendar = { openTab(CalendarKey) },
                             onAddFood = { day, meal -> open(AddFoodKey(day.toEpochDay(), meal)) },
-                            onAiMeal = { day, meal -> open(AiMealKey(day.toEpochDay(), meal)) },
+                            onAiMeal = { open(AiMealKey(it.toEpochDay())) },
                             onOpenWorkout = { open(WorkoutKey(it)) },
                             onCreatePlan = { open(PlanEditorKey(null)) },
                         )
