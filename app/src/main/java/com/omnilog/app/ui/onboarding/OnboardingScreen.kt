@@ -1,7 +1,6 @@
 package com.omnilog.app.ui.onboarding
 
 import android.Manifest
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -109,7 +107,7 @@ private const val LAST_STEP = 3
 fun OnboardingScreen(viewModel: ProfileViewModel = hiltViewModel()) {
     val form by viewModel.form.collectAsStateWithLifecycle()
     val step by viewModel.step.collectAsStateWithLifecycle()
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { viewModel.save() }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.save() }
     BackHandler(step > 0) { viewModel.back() }
 
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -145,12 +143,6 @@ fun OnboardingScreen(viewModel: ProfileViewModel = hiltViewModel()) {
                         2 -> TargetFields(form, viewModel::change)
                         else -> AppCard {
                             PermissionRow(Icons.AutoMirrored.Rounded.DirectionsWalk, R.string.permission_activity, R.string.permission_activity_text)
-                            if (Build.VERSION.SDK_INT >= 33) {
-                                PermissionRow(
-                                    Icons.Rounded.Notifications, R.string.permission_notifications,
-                                    R.string.permission_notifications_text, Modifier.padding(top = 20.dp),
-                                )
-                            }
                         }
                     }
                 }
@@ -161,12 +153,7 @@ fun OnboardingScreen(viewModel: ProfileViewModel = hiltViewModel()) {
                 Button(
                     onClick = {
                         if (step < LAST_STEP) viewModel.next()
-                        else permissions.launch(
-                            buildList {
-                                add(Manifest.permission.ACTIVITY_RECOGNITION)
-                                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-                            }.toTypedArray(),
-                        )
+                        else permission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                     },
                     enabled = when (step) { 0 -> form.bodyValid; 2 -> form.goalsValid; else -> true },
                     modifier = Modifier.weight(1f).height(56.dp),
@@ -177,8 +164,8 @@ fun OnboardingScreen(viewModel: ProfileViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun PermissionRow(icon: ImageVector, title: Int, text: Int, modifier: Modifier = Modifier) {
-    Row(modifier, Arrangement.spacedBy(16.dp)) {
+private fun PermissionRow(icon: ImageVector, title: Int, text: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         IconBadge(icon, MaterialTheme.metrics.steps)
         Column(Modifier.weight(1f)) {
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium)

@@ -75,8 +75,6 @@
     <string name="setup_steps_text">Your phone’s step sensor does the counting. Omnilog needs your permission to read it.</string>
     <string name="permission_activity">Physical activity</string>
     <string name="permission_activity_text">Reads the step counter, also while the app is closed.</string>
-    <string name="permission_notifications">Notifications</string>
-    <string name="permission_notifications_text">Shows today’s steps in a silent notification.</string>
     <string name="allow_and_start">Allow and start</string>
     <string name="height">Height</string>
     <string name="weight">Weight</string>
@@ -274,6 +272,4 @@
 
     <!-- Step notification -->
     <string name="steps_channel">Step counter</string>
-    <string name="steps_notification_title">%1$s steps today</string>
-    <string name="steps_notification_goal">Goal: %1$s</string>
 </resources>

@@ -21,29 +21,22 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.omnilog.app.MainActivity
 import com.omnilog.app.R
-import com.omnilog.app.data.repo.ProfileRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.minutes
 
-/** Keeps the step counter registered in the background and shows today's steps in a quiet notification. */
+/**
+ * Keeps the step counter registered in the background. Android demands a notification for that. The app does not ask for
+ * the notification permission, so Android 13 and later hide it. Older versions show a plain one without step counts.
+ */
 @AndroidEntryPoint
 class StepService : LifecycleService() {
 
     @Inject lateinit var steps: StepRepository
-    @Inject lateinit var profiles: ProfileRepository
     private var started = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -54,7 +47,7 @@ class StepService : LifecycleService() {
         }
         try {
             ServiceCompat.startForeground(
-                this, NOTIFICATION_ID, notification(0, null), ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH.takeIf { SDK_34 } ?: 0,
+                this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH.takeIf { SDK_34 } ?: 0,
             )
         } catch (e: RuntimeException) { // Not allowed from the background. The periodic worker still records steps.
             Log.w(TAG, "Could not enter the foreground", e)
@@ -64,44 +57,21 @@ class StepService : LifecycleService() {
         if (!started) {
             started = true
             lifecycleScope.launch { steps.track(1.minutes) }
-            lifecycleScope.launch { updateNotification() }
         }
         return START_STICKY
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun updateNotification() {
-        val today = flow {
-            while (true) {
-                emit(LocalDate.now())
-                delay(1.minutes)
-            }
-        }.distinctUntilChanged()
-        val manager = getSystemService(NotificationManager::class.java)
-        combine(today.flatMapLatest { steps.steps(it) }, profiles.profile) { count, profile -> count to profile?.stepGoal }
-            .distinctUntilChanged()
-            .collect { (count, goal) -> manager.notify(NOTIFICATION_ID, notification(count, goal)) }
-    }
-
-    private fun notification(count: Long, goal: Int?) = NotificationCompat.Builder(this, CHANNEL).run {
-        val number = NumberFormat.getIntegerInstance()
-        setSmallIcon(R.drawable.ic_steps)
-        setContentTitle(getString(R.string.steps_notification_title, number.format(count)))
-        goal?.let {
-            setContentText(getString(R.string.steps_notification_goal, number.format(it)))
-            setProgress(it, count.toInt().coerceAtMost(it), false)
-        }
-        setContentIntent(
-            PendingIntent.getActivity(
-                this@StepService, 0, Intent(this@StepService, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-            ),
+    private fun notification() = NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_steps)
+        .setContentTitle(getString(R.string.steps_channel))
+        .setContentIntent(
+            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
         )
-        setOngoing(true)
-        setSilent(true)
-        setShowWhen(false)
-        setCategory(NotificationCompat.CATEGORY_STATUS)
-        build()
-    }
+        .setOngoing(true)
+        .setSilent(true)
+        .setShowWhen(false)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .build()
 
     companion object {
         private const val TAG = "StepService"
