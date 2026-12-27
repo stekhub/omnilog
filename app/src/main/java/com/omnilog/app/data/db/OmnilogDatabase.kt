@@ -21,7 +21,7 @@ abstract class OmnilogDatabase : RoomDatabase() {
     abstract fun trainingDao(): TrainingDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val FILE_NAME = "omnilog.db"
     }
 }

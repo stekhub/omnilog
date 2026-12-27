@@ -85,7 +85,7 @@ class ProfileViewModel @Inject constructor(
     fun change(form: ProfileForm) { _form.value = form }
     fun back() = _step.update { (it - 1).coerceAtLeast(0) }
     fun next() {
-        if (_step.value == 1) _form.update { f -> f.proposal()?.let(f::with) ?: f }
+        if (_step.value == 1) _form.update { f -> f.proposal()?.let(f::withProposal) ?: f }
         _step.update { it + 1 }
     }
 

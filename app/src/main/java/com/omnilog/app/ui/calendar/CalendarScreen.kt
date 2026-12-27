@@ -50,6 +50,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.omnilog.app.R
+import com.omnilog.app.data.db.ProfileEntity
 import com.omnilog.app.data.repo.FoodRepository
 import com.omnilog.app.data.repo.ProfileRepository
 import com.omnilog.app.data.repo.TrainingRepository
@@ -79,8 +80,11 @@ import javax.inject.Inject
 
 data class MonthUi(
     val kcal: Map<Long, Double> = emptyMap(), val steps: Map<Long, Double> = emptyMap(), val gym: Set<Long> = emptySet(),
-    val kcalGoal: Int? = null, val stepGoal: Int? = null,
-)
+    val profile: ProfileEntity? = null,
+) {
+    val stepGoal get() = profile?.stepGoal
+    fun kcalGoal(day: Long) = profile?.kcalGoal(trainingDay = day in gym)
+}
 
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
@@ -97,7 +101,7 @@ class CalendarViewModel @Inject constructor(
         ) { food, steps, gym, profile ->
             MonthUi(
                 food.associate { it.day to it.kcal }, steps.associate { it.day to it.value }, gym.toSet(),
-                profile?.kcalGoal, profile?.stepGoal,
+                profile,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUi())
     }
@@ -181,7 +185,7 @@ private fun DayCell(date: LocalDate, today: LocalDate, ui: MonthUi, modifier: Mo
     val future = date.isAfter(today)
     val colors = MaterialTheme.metrics
     val shape = MaterialTheme.shapes.small
-    val goal = ui.kcalGoal
+    val goal = ui.kcalGoal(key)
     val over = if (kcal != null && goal != null) CalorieCalculator.isOverGoal(kcal, goal) else null
     val background = if (future) Color.Transparent else dayColor(over)
     val description = listOfNotNull(

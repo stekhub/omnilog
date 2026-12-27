@@ -33,6 +33,9 @@ data class DayUi(
     val weightKg: Double?, val weightDay: LocalDate?, val workouts: List<Workout>,
 ) {
     val total = entries.fold(Macros()) { sum, e -> sum + e.macros }
+    /** A day counts as a training day as soon as a training is logged on it. */
+    val trainingDay = workouts.isNotEmpty()
+    val targets = profile.targets(trainingDay)
     val byMeal: Map<Meal, List<FoodEntryEntity>> = entries.groupBy { it.meal }
 }
 

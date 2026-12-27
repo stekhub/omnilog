@@ -18,6 +18,8 @@
     <string name="name">Name</string>
     <string name="amount">Amount</string>
     <string name="goal">Goal</string>
+    <string name="goal_rest_day">Rest day goal</string>
+    <string name="goal_training_day">Training goal</string>
     <string name="no_value">–</string>
     <string name="open_settings">Open settings</string>
     <string name="remove_item">Remove %1$s</string>
@@ -31,7 +33,6 @@
     <!-- Units and values -->
     <string name="kcal">kcal</string>
     <string name="kcal_value">%1$s kcal</string>
-    <string name="kcal_per_day">kcal / day</string>
     <string name="kcal_per_100">kcal / 100 g</string>
     <string name="kcal_per_100_value">%1$s kcal per 100 g</string>
     <string name="kcal_left">kcal left</string>
@@ -98,8 +99,12 @@
     <string name="activity_high">Very active</string>
     <string name="activity_high_detail">Training almost daily, or physical work</string>
     <string name="calorie_goal">Calorie goal</string>
+    <string name="rest_days">Rest days</string>
+    <string name="training_days">Training days</string>
+    <string name="training_day_help">A day counts as a training day once you add a training to it.</string>
+    <string name="training_day_carbs">Training days: %1$d g carbs, same protein and fat.</string>
     <string name="step_goal">Step goal</string>
-    <string name="use_proposal">Use the suggested %1$d kcal</string>
+    <string name="use_proposal">Use the suggested %1$d kcal for both</string>
     <string name="body_and_goals">Body and goals</string>
     <string name="body_and_goals_text">Height, weight, calories, macros and steps</string>
 
@@ -234,6 +239,7 @@
     <string name="show_table">Show as table</string>
     <string name="show_chart">Show as chart</string>
     <string name="goal_label">Goal %1$s</string>
+    <string name="goal_label_training">Goal %1$s, training %2$s</string>
     <string name="avg_per_week">Daily average per week</string>
     <string name="avg_per_month">Daily average per month</string>
     <string name="sum_per_week">Total per week</string>

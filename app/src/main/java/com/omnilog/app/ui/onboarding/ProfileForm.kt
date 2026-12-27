@@ -40,7 +40,7 @@ data class ProfileForm(
     val height: String = "", val weight: String = "", val age: String = "", val sex: Sex? = null,
     val activity: ActivityLevel = ActivityLevel.LIGHT, val goal: WeightGoal = WeightGoal.MAINTAIN,
     val kcal: String = "", val protein: String = "", val carbs: String = "", val fat: String = "",
-    val steps: String = "10000",
+    val steps: String = "10000", val trainingKcal: String = "",
 ) {
     private val heightCm get() = height.toNumber()?.takeIf { it in 100.0..250.0 }
     val weightKg get() = weight.toNumber()?.takeIf { it in 30.0..350.0 }
@@ -50,7 +50,7 @@ data class ProfileForm(
     val weightInvalid get() = weight.isNotEmpty() && weightKg == null
     val ageInvalid get() = age.isNotEmpty() && ageYears == null
     val bodyValid get() = heightCm != null && weightKg != null && ageYears != null && sex != null
-    val goalsValid get() = (kcal.toIntOrNull() ?: 0) in 800..8000 && (steps.toIntOrNull() ?: 0) in 500..100_000 &&
+    val goalsValid get() = listOf(kcal, trainingKcal).all { (it.toIntOrNull() ?: 0) in KCAL } && (steps.toIntOrNull() ?: 0) in 500..100_000 &&
         listOf(protein, carbs, fat).all { it.toIntOrNull() != null }
 
     fun proposal(): Targets? =
@@ -60,9 +60,19 @@ data class ProfileForm(
         kcal = t.kcal.toString(), protein = t.proteinG.toString(), carbs = t.carbsG.toString(), fat = t.fatG.toString(),
     )
 
+    /** The proposal is an average over the week, so it is the starting point for both kinds of days. */
+    fun withProposal(t: Targets) = with(t).copy(trainingKcal = t.kcal.toString())
+
+    /** Null while the input is incomplete or both kinds of days are the same. */
+    val trainingCarbs: Int? get() {
+        val rest = Targets(kcal.toIntOrNull() ?: return null, 0, carbs.toIntOrNull() ?: return null, 0)
+        val training = trainingKcal.toIntOrNull()?.takeIf { it in KCAL && it != rest.kcal } ?: return null
+        return CalorieCalculator.onTrainingDay(rest, training).carbsG
+    }
+
     /** Changing the calories re-splits the macros. They can still be edited afterwards. */
     fun withKcal(text: String): ProfileForm {
-        val value = text.toIntOrNull()?.takeIf { it in 800..8000 }
+        val value = text.toIntOrNull()?.takeIf { it in KCAL }
         val kg = weightKg
         return if (value == null || kg == null) copy(kcal = text)
         else with(CalorieCalculator.macrosFor(value, kg, goal)).copy(kcal = text)
@@ -71,15 +81,18 @@ data class ProfileForm(
     fun toEntity() = ProfileEntity(
         heightCm = heightCm!!, birthYear = LocalDate.now().year - ageYears!!, sex = sex!!, activity = activity, goal = goal,
         kcalGoal = kcal.toInt(), proteinGoal = protein.toInt(), carbsGoal = carbs.toInt(), fatGoal = fat.toInt(),
-        stepGoal = steps.toInt(),
+        stepGoal = steps.toInt(), trainingKcalGoal = trainingKcal.toInt(),
     )
 
     companion object {
+        private val KCAL = 800..8000
+
         fun of(p: ProfileEntity, weightKg: Double?) = ProfileForm(
             height = p.heightCm.forInput(), weight = weightKg?.forInput().orEmpty(),
             age = (LocalDate.now().year - p.birthYear).toString(), sex = p.sex, activity = p.activity, goal = p.goal,
             kcal = p.kcalGoal.toString(), protein = p.proteinGoal.toString(), carbs = p.carbsGoal.toString(),
             fat = p.fatGoal.toString(), steps = p.stepGoal.toString(),
+            trainingKcal = p.trainingKcalGoal.toString(),
         )
     }
 }
@@ -182,18 +195,25 @@ fun GoalFields(form: ProfileForm, onChange: (ProfileForm) -> Unit) {
 @Composable
 fun TargetFields(form: ProfileForm, onChange: (ProfileForm) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NumberField(
-            form.kcal, { onChange(form.withKcal(it)) }, stringResource(R.string.calorie_goal), Modifier.fillMaxWidth(),
-            stringResource(R.string.kcal_per_day), decimal = false,
-        )
+        Text(stringResource(R.string.calorie_goal), style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val unit = stringResource(R.string.kcal)
+            NumberField(form.kcal, { onChange(form.withKcal(it)) }, stringResource(R.string.rest_days), Modifier.weight(1f), unit, false)
+            NumberField(
+                form.trainingKcal, { onChange(form.copy(trainingKcal = it)) }, stringResource(R.string.training_days),
+                Modifier.weight(1f), unit, false,
+            )
+        }
+        Hint(stringResource(R.string.training_day_help))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(form.protein, { onChange(form.copy(protein = it)) }, stringResource(R.string.protein), Modifier.weight(1f), "g", false)
             NumberField(form.carbs, { onChange(form.copy(carbs = it)) }, stringResource(R.string.carbs), Modifier.weight(1f), "g", false)
             NumberField(form.fat, { onChange(form.copy(fat = it)) }, stringResource(R.string.fat), Modifier.weight(1f), "g", false)
         }
+        form.trainingCarbs?.let { Hint(stringResource(R.string.training_day_carbs, it)) }
         val proposal = form.proposal()
-        if (proposal != null && proposal.kcal.toString() != form.kcal) {
-            TextButton({ onChange(form.with(proposal)) }) { Text(stringResource(R.string.use_proposal, proposal.kcal)) }
+        if (proposal != null && listOf(form.kcal, form.trainingKcal).any { it != proposal.kcal.toString() }) {
+            TextButton({ onChange(form.withProposal(proposal)) }) { Text(stringResource(R.string.use_proposal, proposal.kcal)) }
         }
         NumberField(
             form.steps, { onChange(form.copy(steps = it)) }, stringResource(R.string.step_goal), Modifier.fillMaxWidth(),
@@ -201,3 +221,7 @@ fun TargetFields(form: ProfileForm, onChange: (ProfileForm) -> Unit) {
         )
     }
 }
+
+@Composable
+private fun Hint(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

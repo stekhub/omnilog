@@ -6,10 +6,12 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import com.omnilog.app.domain.ActivityLevel
+import com.omnilog.app.domain.CalorieCalculator
 import com.omnilog.app.domain.EntrySource
 import com.omnilog.app.domain.FoodSource
 import com.omnilog.app.domain.Meal
 import com.omnilog.app.domain.Sex
+import com.omnilog.app.domain.Targets
 import com.omnilog.app.domain.WeightGoal
 
 // The schema is owned by assets/db/migration/*.sql. Room validates these entities against it on open.
@@ -22,12 +24,21 @@ data class ProfileEntity(
     val sex: Sex,
     val activity: ActivityLevel,
     val goal: WeightGoal,
+    /** For days without training. */
     @ColumnInfo(name = "kcal_goal") val kcalGoal: Int,
     @ColumnInfo(name = "protein_goal_g") val proteinGoal: Int,
     @ColumnInfo(name = "carbs_goal_g") val carbsGoal: Int,
     @ColumnInfo(name = "fat_goal_g") val fatGoal: Int,
     @ColumnInfo(name = "step_goal") val stepGoal: Int,
-)
+    @ColumnInfo(name = "training_kcal_goal", defaultValue = "0") val trainingKcalGoal: Int,
+) {
+    fun kcalGoal(trainingDay: Boolean) = if (trainingDay) trainingKcalGoal else kcalGoal
+
+    fun targets(trainingDay: Boolean): Targets {
+        val rest = Targets(kcalGoal, proteinGoal, carbsGoal, fatGoal)
+        return if (trainingDay) CalorieCalculator.onTrainingDay(rest, trainingKcalGoal) else rest
+    }
+}
 
 @Entity(
     tableName = "food",

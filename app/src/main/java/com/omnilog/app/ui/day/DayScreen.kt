@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -236,7 +237,7 @@ fun DayScreen(
 
 @Composable
 private fun CalorieCard(ui: DayUi) {
-    val goal = ui.profile.kcalGoal
+    val goal = ui.targets.kcal
     val left = goal - ui.total.kcal
     val colors = MaterialTheme.metrics
     AppCard(Modifier.fillMaxWidth()) {
@@ -250,21 +251,29 @@ private fun CalorieCard(ui: DayUi) {
                     color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else colors.over,
                 )
             }
-            SideStat(goal.grouped(), stringResource(R.string.goal), Modifier.weight(1f))
+            val goalLabel = when {
+                ui.profile.trainingKcalGoal == ui.profile.kcalGoal -> R.string.goal
+                ui.trainingDay -> R.string.goal_training_day
+                else -> R.string.goal_rest_day
+            }
+            SideStat(goal.grouped(), stringResource(goalLabel), Modifier.weight(1f))
         }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(16.dp)) {
-            MacroGauge(stringResource(R.string.protein), ui.total.protein, ui.profile.proteinGoal, colors.protein, Modifier.weight(1f))
-            MacroGauge(stringResource(R.string.carbs), ui.total.carbs, ui.profile.carbsGoal, colors.carbs, Modifier.weight(1f))
-            MacroGauge(stringResource(R.string.fat), ui.total.fat, ui.profile.fatGoal, colors.fat, Modifier.weight(1f))
+            MacroGauge(stringResource(R.string.protein), ui.total.protein, ui.targets.proteinG, colors.protein, Modifier.weight(1f))
+            MacroGauge(stringResource(R.string.carbs), ui.total.carbs, ui.targets.carbsG, colors.carbs, Modifier.weight(1f))
+            MacroGauge(stringResource(R.string.fat), ui.total.fat, ui.targets.fatG, colors.fat, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
 private fun SideStat(value: String, label: String, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

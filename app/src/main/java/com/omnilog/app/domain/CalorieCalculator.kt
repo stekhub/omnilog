@@ -33,4 +33,8 @@ object CalorieCalculator {
         val carbs = max(0.0, (kcal - protein * 4 - fat * 9) / 4)
         return Targets(kcal, protein.roundToInt(), carbs.roundToInt(), fat.roundToInt())
     }
+
+    /** Protein and fat stay the same on training days. Carbs take the difference in calories. */
+    fun onTrainingDay(rest: Targets, kcal: Int): Targets =
+        rest.copy(kcal = kcal, carbsG = max(0, rest.carbsG + ((kcal - rest.kcal) / 4.0).roundToInt()))
 }

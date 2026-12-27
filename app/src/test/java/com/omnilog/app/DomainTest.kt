@@ -8,7 +8,9 @@ import com.omnilog.app.domain.CalorieCalculator
 import com.omnilog.app.domain.Sex
 import com.omnilog.app.domain.StepAccumulator
 import com.omnilog.app.domain.StepReading
+import com.omnilog.app.domain.Targets
 import com.omnilog.app.domain.WeightGoal
+import com.omnilog.app.ui.onboarding.ProfileForm
 import com.omnilog.app.ui.components.Scale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,9 +47,43 @@ class CalorieCalculatorTest {
         }
     }
 
+    @Test fun `training days put the difference in calories into carbs`() {
+        val rest = Targets(2000, 150, 200, 62)
+        assertEquals(Targets(2400, 150, 300, 62), CalorieCalculator.onTrainingDay(rest, 2400))
+        assertEquals(Targets(1800, 150, 150, 62), CalorieCalculator.onTrainingDay(rest, 1800))
+        assertEquals(0, CalorieCalculator.onTrainingDay(rest, 1000).carbsG)
+        assertEquals(rest, CalorieCalculator.onTrainingDay(rest, 2000))
+    }
+
     @Test fun `proposal never goes below the safe minimum`() {
         val t = CalorieCalculator.propose(40.0, 145.0, 80, Sex.FEMALE, ActivityLevel.SEDENTARY, WeightGoal.LOSE)
         assertEquals(1200, t.kcal)
+    }
+}
+
+class ProfileFormTest {
+    private val form = ProfileForm(height = "180", weight = "80", age = "30", sex = Sex.MALE)
+
+    @Test fun `both calorie goals start at the proposal and are edited separately`() {
+        val proposed = form.withProposal(form.proposal()!!)
+        assertEquals(proposed.kcal, proposed.trainingKcal)
+        assertNull(proposed.trainingCarbs)
+
+        val edited = proposed.withKcal("2000").copy(trainingKcal = "2400")
+        val saved = edited.toEntity()
+        assertEquals(2000, saved.kcalGoal(trainingDay = false))
+        assertEquals(2400, saved.kcalGoal(trainingDay = true))
+        assertEquals(saved.carbsGoal + 100, saved.targets(trainingDay = true).carbsG)
+        assertEquals(saved.carbsGoal + 100, edited.trainingCarbs)
+        assertEquals(edited, ProfileForm.of(saved, 80.0))
+    }
+
+    @Test fun `both calorie goals are required`() {
+        val valid = form.withProposal(form.proposal()!!)
+        assertTrue(valid.goalsValid)
+        assertFalse(valid.copy(trainingKcal = "").goalsValid)
+        assertFalse(valid.copy(trainingKcal = "300").goalsValid)
+        assertFalse(valid.copy(kcal = "").goalsValid)
     }
 }
 

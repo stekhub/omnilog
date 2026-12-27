@@ -33,7 +33,7 @@ import kotlin.math.max
 import kotlin.math.pow
 
 /** [axisLabel] is only set for the few points that should be named on the axis. */
-data class ChartPoint(val label: String, val axisLabel: String?, val value: Double?)
+data class ChartPoint(val label: String, val axisLabel: String?, val value: Double?, val goal: Double? = null)
 
 enum class ChartStyle { BARS, LINE }
 
@@ -53,21 +53,25 @@ internal data class Scale(val min: Double, val max: Double, val step: Double) {
     }
 }
 
-/** Bar or line chart over time. Tap or drag across it to inspect a value. The caller shows the selected one. */
+/**
+ * Bar or line chart over time. Tap or drag across it to inspect a value. The caller shows the selected one.
+ * One goal for all points is drawn as a line across the chart, differing goals as a mark at each point.
+ */
 @Composable
 fun TimeChart(
     points: List<ChartPoint>, style: ChartStyle, color: Color, selected: Int?, onSelect: (Int?) -> Unit,
-    description: String, modifier: Modifier = Modifier, goal: Double? = null, goalLabel: String? = null,
+    description: String, modifier: Modifier = Modifier, goalLabel: String? = null,
 ) {
     val measurer = rememberTextMeasurer()
     val scheme = MaterialTheme.colorScheme
     val labelStyle: TextStyle = MaterialTheme.typography.labelMedium.copy(color = scheme.onSurfaceVariant)
     val surface = scheme.surfaceContainerLow
     val values = points.mapNotNull { it.value }
+    val goals = points.mapNotNull { it.goal }.distinct()
     if (values.isEmpty()) return
 
     // Bars grow from zero. A line shows change, so it may start near the lowest value.
-    val scale = if (style == ChartStyle.BARS) Scale.of(0.0, max(values.max(), goal ?: 0.0)) else Scale.of(values.min(), values.max())
+    val scale = if (style == ChartStyle.BARS) Scale.of(0.0, max(values.max(), goals.maxOrNull() ?: 0.0)) else Scale.of(values.min(), values.max())
     val tickTexts = scale.ticks.map { it to measurer.measure(if (scale.max >= 10_000) it.compact() else it.short(), labelStyle) }
     val axisWidth = tickTexts.maxOf { it.second.size.width }
     val grow = animatedProgress(1f)
@@ -151,9 +155,13 @@ fun TimeChart(
             }
         }
 
-        if (goal != null && goal in scale.min..scale.max) {
-            val gy = y(goal)
-            drawLine(
+        if (goals.isNotEmpty() && goals.all { it in scale.min..scale.max }) {
+            val gy = y(goals.max())
+            if (goals.size > 1) points.forEachIndexed { i, p ->
+                p.goal?.let {
+                    drawLine(scheme.onSurfaceVariant, Offset(x(i) - slot / 2, y(it)), Offset(x(i) + slot / 2, y(it)), 1.5.dp.toPx())
+                }
+            } else drawLine(
                 scheme.onSurfaceVariant, Offset(left, gy), Offset(size.width, gy), 1.5.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
             )

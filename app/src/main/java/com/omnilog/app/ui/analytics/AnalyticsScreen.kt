@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -95,9 +96,14 @@ sealed interface VolumeScope {
     data class Exercise(val id: Long, val name: String) : VolumeScope
 }
 
-/** [average] is per logged day, [total] over the whole range. */
-data class Series(val buckets: List<Bucket>, val size: BucketSize, val average: Double, val total: Double, val change: Double)
-data class Goals(val kcal: Int, val steps: Int)
+/**
+ * [average] is per logged day, [total] over the whole range. [goals] holds the average goal of each bucket's logged days,
+ * for values whose goal depends on the day.
+ */
+data class Series(
+    val buckets: List<Bucket>, val size: BucketSize, val average: Double, val total: Double, val change: Double,
+    val goals: List<Double?>? = null,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -110,11 +116,18 @@ class AnalyticsViewModel @Inject constructor(
     private val _scope = MutableStateFlow<VolumeScope>(VolumeScope.Overall)
     val scope = _scope.asStateFlow()
 
-    val goals = profiles.profile.map { p -> p?.let { Goals(it.kcalGoal, it.stepGoal) } }.state()
+    val profile = profiles.profile.state()
     val plans = trainings.plans.map { list -> list.map { VolumeScope.Plan(it.id, it.name) } }.state()
     val exercises = trainings.exercises.map { list -> list.map { VolumeScope.Exercise(it.id, it.name) } }.state()
 
-    val calories = series(Aggregate.AVERAGE) { a, b -> foods.macrosPerDay(a, b).map { l -> l.associate { it.day to it.kcal } } }
+    val calories = _range.flatMapLatest { range ->
+        load(range, Aggregate.AVERAGE, { a, b ->
+            combine(profiles.profile, trainings.gymDays(a, b)) { profile, gym ->
+                val training = gym.toSet()
+                profile?.let { { day: Long -> it.kcalGoal(day in training).toDouble() } }
+            }
+        }) { a, b -> foods.macrosPerDay(a, b).map { l -> l.associate { it.day to it.kcal } } }
+    }.state()
     val weight = series(Aggregate.AVERAGE) { a, b -> profiles.weightPerDay(a, b).map { l -> l.associate { it.day to it.value } } }
     val stepSeries = series(Aggregate.AVERAGE) { a, b -> steps.stepsPerDay(a, b).map { l -> l.associate { it.day to it.value } } }
     val volume = combine(_range, _scope, ::Pair).flatMapLatest { (range, scope) ->
@@ -128,19 +141,25 @@ class AnalyticsViewModel @Inject constructor(
     fun setScope(scope: VolumeScope) { _scope.value = scope }
 
     private fun series(aggregate: Aggregate, source: (LocalDate, LocalDate) -> Flow<Map<Long, Double>>) =
-        _range.flatMapLatest { load(it, aggregate, source) }.state()
+        _range.flatMapLatest { load(it, aggregate, source = source) }.state()
 
-    private fun load(range: Range, aggregate: Aggregate, source: (LocalDate, LocalDate) -> Flow<Map<Long, Double>>): Flow<Series?> {
+    /** [goalOf] gives the goal of a day, for goals that are not the same every day. */
+    private fun load(
+        range: Range, aggregate: Aggregate, goalOf: (LocalDate, LocalDate) -> Flow<((Long) -> Double)?> = { _, _ -> flowOf(null) },
+        source: (LocalDate, LocalDate) -> Flow<Map<Long, Double>>,
+    ): Flow<Series?> {
         val to = LocalDate.now()
         val from = range.days?.let { to.minusDays(it - 1) } ?: LocalDate.of(2000, 1, 1)
-        return source(from, to).map { values ->
-            if (values.isEmpty()) return@map null
+        return combine(source(from, to), goalOf(from, to)) { values, goal ->
+            if (values.isEmpty()) return@combine null
             val start = if (range.days == null) LocalDate.ofEpochDay(values.keys.min()) else from
             val size = Buckets.sizeFor(start, to)
             val ordered = values.toSortedMap().values
+            fun buckets(of: Map<Long, Double>) =
+                Buckets.of(of, start, to, size, aggregate, WeekFields.of(Locale.getDefault()).firstDayOfWeek)
             Series(
-                Buckets.of(values, start, to, size, aggregate, WeekFields.of(Locale.getDefault()).firstDayOfWeek), size,
-                values.values.average(), values.values.sum(), ordered.last() - ordered.first(),
+                buckets(values), size, values.values.average(), values.values.sum(), ordered.last() - ordered.first(),
+                goal?.let { of -> buckets(values.mapValues { of(it.key) }).map { it.value } },
             )
         }
     }
@@ -151,7 +170,7 @@ class AnalyticsViewModel @Inject constructor(
 @Composable
 fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
     val range by viewModel.range.collectAsStateWithLifecycle()
-    val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
     val calories by viewModel.calories.collectAsStateWithLifecycle()
     val weight by viewModel.weight.collectAsStateWithLifecycle()
     val steps by viewModel.stepSeries.collectAsStateWithLifecycle()
@@ -182,7 +201,11 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
                 ChartCard(
                     stringResource(R.string.calories), Icons.Rounded.LocalFireDepartment, colors.calories, calories, ChartStyle.BARS,
                     { "${it.grouped()} $unit" }, { stringResource(R.string.avg_per_day) }, { it.average },
-                    goal = goals?.kcal?.toDouble(),
+                    goals = calories?.goals,
+                    goalLabel = profile?.let {
+                        if (it.kcalGoal == it.trainingKcalGoal) stringResource(R.string.goal_label, it.kcalGoal.grouped())
+                        else stringResource(R.string.goal_label_training, it.kcalGoal.grouped(), it.trainingKcalGoal.grouped())
+                    },
                 )
             }
             item {
@@ -196,7 +219,9 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
             item {
                 ChartCard(
                     stringResource(R.string.steps), Icons.AutoMirrored.Rounded.DirectionsWalk, colors.steps, steps, ChartStyle.BARS,
-                    { it.grouped() }, { stringResource(R.string.avg_per_day) }, { it.average }, goal = goals?.steps?.toDouble(),
+                    { it.grouped() }, { stringResource(R.string.avg_per_day) }, { it.average },
+                    goals = profile?.let { p -> steps?.buckets?.map { p.stepGoal.toDouble() } },
+                    goalLabel = profile?.let { stringResource(R.string.goal_label, it.stepGoal.grouped()) },
                 )
             }
             item {
@@ -249,8 +274,8 @@ private fun MenuHeader(text: String) {
 @Composable
 private fun ChartCard(
     title: String, icon: ImageVector, color: Color, series: Series?, style: ChartStyle, format: (Double) -> String,
-    caption: @Composable (Series) -> String, headline: (Series) -> Double, goal: Double? = null,
-    filter: (@Composable () -> Unit)? = null,
+    caption: @Composable (Series) -> String, headline: (Series) -> Double, goals: List<Double?>? = null,
+    goalLabel: String? = null, filter: (@Composable () -> Unit)? = null,
 ) {
     var asTable by rememberSaveable { mutableStateOf(false) }
     AppCard(Modifier.fillMaxWidth(), padding = PaddingValues(20.dp, 14.dp, 16.dp, 16.dp)) {
@@ -271,15 +296,18 @@ private fun ChartCard(
             return@AppCard
         }
         var selected by remember(series) { mutableStateOf<Int?>(null) }
-        val points = remember(series) { series.toPoints() }
+        val points = remember(series, goals) { series.toPoints(goals) }
         val point = selected?.let { points[it] }
+        // Differing goals cannot all be named in the chart, so the selected one is named here.
+        val pointLabel = point?.goal?.takeIf { goal -> points.any { it.goal != null && it.goal != goal } }
+            ?.let { "${point.label} · ${stringResource(R.string.goal_label, it.grouped())}" } ?: point?.label
         Column(Modifier.padding(top = 8.dp)) {
             Text(
                 if (point == null) format(headline(series)) else point.value?.let(format) ?: stringResource(R.string.no_value),
                 style = MaterialTheme.typography.headlineMedium,
             )
             Text(
-                point?.label ?: caption(series), style = MaterialTheme.typography.bodySmall,
+                pointLabel ?: caption(series), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -297,13 +325,12 @@ private fun ChartCard(
         } else {
             TimeChart(
                 points, style, color, selected, { selected = it },
-                stringResource(R.string.chart_description, title, format(headline(series))), goal = goal,
-                goalLabel = goal?.let { stringResource(R.string.goal_label, it.grouped()) },
+                stringResource(R.string.chart_description, title, format(headline(series))), goalLabel = goalLabel,
             )
             val note = when (series.size) {
                 BucketSize.DAY -> null
-                BucketSize.WEEK -> if (style == ChartStyle.BARS && goal == null) R.string.sum_per_week else R.string.avg_per_week
-                BucketSize.MONTH -> if (style == ChartStyle.BARS && goal == null) R.string.sum_per_month else R.string.avg_per_month
+                BucketSize.WEEK -> if (style == ChartStyle.BARS && goals == null) R.string.sum_per_week else R.string.avg_per_week
+                BucketSize.MONTH -> if (style == ChartStyle.BARS && goals == null) R.string.sum_per_month else R.string.avg_per_month
             }
             note?.let {
                 Text(
@@ -315,7 +342,7 @@ private fun ChartCard(
     }
 }
 
-private fun Series.toPoints(): List<ChartPoint> {
+private fun Series.toPoints(goals: List<Double?>?): List<ChartPoint> {
     val dayMonth = DateTimeFormatter.ofPattern("d MMM")
     val month = DateTimeFormatter.ofPattern("MMM yyyy")
     val every = ((buckets.size + 3) / 4).coerceAtLeast(1)
@@ -327,6 +354,6 @@ private fun Series.toPoints(): List<ChartPoint> {
         }
         val axis = b.start.format(if (size == BucketSize.MONTH) DateTimeFormatter.ofPattern("MMM yy") else dayMonth)
         // Counted from the end, so the latest period is always named.
-        ChartPoint(label, axis.takeIf { (buckets.lastIndex - i) % every == 0 }, b.value)
+        ChartPoint(label, axis.takeIf { (buckets.lastIndex - i) % every == 0 }, b.value, goals?.getOrNull(i))
     }
 }

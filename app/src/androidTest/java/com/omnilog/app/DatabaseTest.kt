@@ -48,6 +48,20 @@ class DatabaseTest {
         assertNull(db.weightDao().latestUpTo(0).first())
     }
 
+    @Test fun updatingFromTheFirstVersionKeepsTheCalorieGoalForBothKindsOfDays() = runTest {
+        db.close()
+        context.deleteDatabase(DB)
+        BundledSQLiteDriver().open(context.getDatabasePath(DB).path).use { old ->
+            SqlMigrator(SqlMigration.fromAssets(context.assets).filter { it.version == 1 }).migrate(old)
+            old.execSQL("INSERT INTO profile VALUES (1, 180, 1996, 'MALE', 'LIGHT', 'MAINTAIN', 2100, 150, 220, 65, 9000)")
+        }
+        db = AppModule.openDatabase(context, DB)
+        val profile = db.profileDao().observe().first()!!
+        assertEquals(listOf(2100, 2100, 9000), listOf(profile.kcalGoal, profile.trainingKcalGoal, profile.stepGoal))
+        db.profileDao().save(profile.copy(trainingKcalGoal = 2500))
+        assertEquals(2500, db.profileDao().observe().first()!!.kcalGoal(trainingDay = true))
+    }
+
     @Test fun newTrainingStartsWithThePreviousSets() = runTest {
         val dao = db.trainingDao()
         val push = dao.savePlan(null, "Push", listOf("Bench press", "Dips"), 0)
