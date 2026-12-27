@@ -1,0 +1,161 @@
+package com.omnilog.app
+
+import com.omnilog.app.data.remote.AnalysisError
+import com.omnilog.app.data.remote.AnalysisException
+import com.omnilog.app.data.remote.MealEstimate
+import com.omnilog.app.data.remote.MealPhotoAnalyzer
+import com.omnilog.app.data.remote.OpenFoodFactsApi
+import com.omnilog.app.data.remote.UsdaApi
+import com.omnilog.app.data.settings.ClaudeModel
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+
+class FoodApiTest {
+    private var requested = ""
+    private fun client(body: String, status: HttpStatusCode = HttpStatusCode.OK) = HttpClient(MockEngine { request ->
+        requested = request.url.toString()
+        respond(body, status, headersOf("Content-Type", "application/json"))
+    }) {
+        expectSuccess = true
+        install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; coerceInputValues = true }) }
+    }
+
+    @Test fun `search reads hits and skips products without calories`() = runTest {
+        val foods = OpenFoodFactsApi(client(
+            """{"hits":[
+              {"code":"1","product_name":"Skyr","brands":["xx:western-family"],"serving_quantity":"150",
+               "nutriments":{"energy-kcal_100g":62.5,"proteins_100g":"11","carbohydrates_100g":4,"fat_100g":0.2,"nova":"x"}},
+              {"code":"2","product_name":"No facts","nutriments":{}},
+              {"code":"3","product_name":"Only kJ","nutriments":{"energy-kj_100g":418.4}},
+              {"code":"4","product_name":null,"nutriments":{"energy-kcal_100g":1}}]}""",
+        )).search("skyr")
+        assertEquals(listOf("Skyr", "Only kJ"), foods.map { it.name })
+        assertEquals("Western Family", foods[0].brand)
+        assertEquals(150.0, foods[0].servingG!!, 0.0)
+        assertEquals(11.0, foods[0].per100g.protein, 0.0)
+        assertEquals(100.0, foods[1].per100g.kcal, 0.01)
+    }
+
+    @Test fun `barcode lookup handles found and unknown products`() = runTest {
+        val api = OpenFoodFactsApi(client("""{"product":{"code":"301","product_name":"Nutella","brands":"Ferrero, Nutella","nutriments":{"energy-kcal_100g":539}}}"""))
+        assertEquals("Ferrero", api.byBarcode("301")!!.brand)
+        assertTrue(requested, requested.startsWith("https://world.openfoodfacts.org/api/v2/product/301?fields="))
+        assertNull(OpenFoodFactsApi(client("""{"status":0}""", HttpStatusCode.NotFound)).byBarcode("000"))
+    }
+
+    @Test fun `usda falls back to other energy values`() = runTest {
+        val foods = UsdaApi(client(
+            """{"foods":[{"fdcId":7,"description":"Bananas, raw","foodNutrients":[
+              {"nutrientId":2047,"value":98},{"nutrientId":1003,"value":0.74},{"nutrientId":1005,"value":23.0},{"nutrientId":1004,"value":0.29}]},
+              {"fdcId":8,"description":"No energy","foodNutrients":[]}]}""",
+        )).search("banana", null)
+        assertEquals(1, foods.size)
+        assertEquals(98.0, foods[0].per100g.kcal, 0.0)
+        assertEquals(23.0, foods[0].per100g.carbs, 0.0)
+    }
+
+    @Test fun `an exhausted request limit is an error, not an empty result`() = runTest {
+        try {
+            UsdaApi(client("""{"error":{"code":"OVER_RATE_LIMIT"}}""", HttpStatusCode.TooManyRequests)).search("x", null)
+            fail("expected an exception")
+        } catch (e: ClientRequestException) {
+            assertEquals(429, e.response.status.value)
+        }
+    }
+}
+
+class MealPhotoAnalyzerTest {
+    private val server = MockWebServer()
+    private val photo = byteArrayOf(1, 2, 3)
+    private val estimate = """{"contains_food":true,"items":[{"name":"Rice","grams":200,"kcal":260,"protein_g":5.4,"carbs_g":57,"fat_g":0.6}],"confidence":"medium","note":"Assumed cooked weight."}"""
+
+    @Before fun start() = server.start()
+    @After fun stop() = server.close()
+
+    private fun enqueue(stop: String, text: String?) {
+        val content = if (text == null) "[]" else """[{"type":"text","text":${Json.encodeToString(text)},"citations":null}]"""
+        reply(200, """{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6","content":$content,"stop_reason":"$stop","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}""")
+    }
+    private fun reply(code: Int, body: String) =
+        server.enqueue(MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").addHeader("x-should-retry", "false").body(body).build())
+
+    private suspend fun analyze(model: ClaudeModel = ClaudeModel.OPUS, details: String = "200 g rice") =
+        MealPhotoAnalyzer(server.url("/").toString().trimEnd('/')).analyze("test-key", model, photo, details)
+
+    private suspend fun assertFails(expected: AnalysisError) {
+        try {
+            analyze()
+            fail("expected $expected")
+        } catch (e: AnalysisException) {
+            assertEquals(expected, e.error)
+        }
+    }
+
+    @Test fun `sends photo, details and schema and reads the estimate`() = runTest {
+        enqueue("end_turn", estimate)
+        val result = analyze()
+        assertEquals("Rice", result.items.single().name)
+        assertEquals(MealEstimate.Confidence.MEDIUM, result.confidence)
+
+        val request = server.takeRequest()
+        assertTrue(request.target, request.target.startsWith("/v1/messages"))
+        assertEquals("Bearer test-key", request.headers["Authorization"])
+        val body = Json.parseToJsonElement(request.body!!.utf8()).jsonObject
+        assertEquals("claude-opus-5-6", body["model"]!!.jsonPrimitive.content)
+        assertEquals("default", body["fallbacks"]!!.jsonPrimitive.content)
+        val content = body["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray
+        val source = content[0].jsonObject["source"]!!.jsonObject
+        assertEquals("AQID", source["data"]!!.jsonPrimitive.content)
+        assertEquals("image/jpeg", source["media_type"]!!.jsonPrimitive.content)
+        assertTrue(content[1].jsonObject["text"]!!.jsonPrimitive.content.contains("200 g rice"))
+        val format = body["output_config"]!!.jsonObject["format"]!!.jsonObject
+        assertEquals("json_schema", format["type"]!!.jsonPrimitive.content)
+        assertFalse(format["schema"]!!.jsonObject["additionalProperties"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test fun `haiku is asked without server-side fallbacks`() = runTest {
+        enqueue("end_turn", estimate)
+        analyze(ClaudeModel.HAIKU)
+        assertFalse(server.takeRequest().body!!.utf8().contains("fallbacks"))
+    }
+
+    @Test fun `retries once when the schema could not be met`() = runTest {
+        enqueue("schema_enforcement_failed", null)
+        enqueue("end_turn", estimate)
+        assertEquals(1, analyze().items.size)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `reports refusals, truncation and API errors`() = runTest {
+        enqueue("refusal", null)
+        assertFails(AnalysisError.DECLINED)
+        enqueue("max_tokens", """{"contains_food":""")
+        assertFails(AnalysisError.FAILED)
+        reply(401, """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""")
+        assertFails(AnalysisError.INVALID_KEY)
+        reply(429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}""")
+        assertFails(AnalysisError.RATE_LIMITED)
+    }
+}

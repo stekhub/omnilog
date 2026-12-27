@@ -1,0 +1,55 @@
+name: Build APK
+
+# Every push to main is tested and published as a release: /releases/latest/download/omnilog.apk
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - name: Drop the Windows-only certificate setting
+        run: sed -i '/trustStoreType=Windows-ROOT/d' gradle.properties
+
+      - name: Test
+        run: ./gradlew testDebugUnitTest lintDebug --console=plain
+
+      - name: Write the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          # Without the key the build would fall back to a throwaway one, and the APK could not update the app.
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          base64 -d <<< "$KEYSTORE_BASE64" > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=omnilog\n' "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" > keystore.properties
+
+      - name: Build
+        run: ./gradlew assembleRelease -PbuildNumber=${{ github.run_number }} --no-configuration-cache --console=plain
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk omnilog.apk
+          gh release create "v1.0.${{ github.run_number }}" omnilog.apk \
+            --target "$GITHUB_SHA" --title "Omnilog 1.0.${{ github.run_number }}" --generate-notes
