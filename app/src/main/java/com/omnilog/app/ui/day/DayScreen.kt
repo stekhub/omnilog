@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Add
@@ -60,11 +62,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -240,25 +249,32 @@ private fun CalorieCard(ui: DayUi) {
     val goal = ui.targets.kcal
     val left = goal - ui.total.kcal
     val colors = MaterialTheme.metrics
+    val goalLabel = when {
+        ui.profile.trainingKcalGoal == ui.profile.kcalGoal -> R.string.goal
+        ui.trainingDay -> R.string.goal_training_day
+        else -> R.string.goal_rest_day
+    }
     AppCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            SideStat(ui.total.kcal.grouped(), stringResource(R.string.eaten), Modifier.weight(1f))
-            GaugeRing((ui.total.kcal / goal).toFloat(), colors.calories, Modifier.size(176.dp)) {
-                Text(kotlin.math.abs(left).grouped(), style = MaterialTheme.typography.displayMedium)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+            GaugeRing((ui.total.kcal / goal).toFloat(), colors.calories, Modifier.size(152.dp)) {
+                Amount(
+                    kotlin.math.abs(left).grouped(), null, MaterialTheme.typography.displayMedium.copy(fontSize = 40.sp),
+                    Modifier.padding(horizontal = 24.dp),
+                )
                 Text(
                     stringResource(if (left >= 0) R.string.kcal_left else R.string.kcal_over),
-                    style = MaterialTheme.typography.bodyMedium,
+                    Modifier.padding(horizontal = 30.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.bodyMedium.fontSize, 0.5.sp),
                     color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else colors.over,
                 )
             }
-            val goalLabel = when {
-                ui.profile.trainingKcalGoal == ui.profile.kcalGoal -> R.string.goal
-                ui.trainingDay -> R.string.goal_training_day
-                else -> R.string.goal_rest_day
+            Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+                CalorieStat(stringResource(R.string.eaten), ui.total.kcal)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                CalorieStat(stringResource(goalLabel), goal)
             }
-            SideStat(goal.grouped(), stringResource(goalLabel), Modifier.weight(1f))
         }
-        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(16.dp)) {
             MacroGauge(stringResource(R.string.protein), ui.total.protein, ui.targets.proteinG, colors.protein, Modifier.weight(1f))
             MacroGauge(stringResource(R.string.carbs), ui.total.carbs, ui.targets.carbsG, colors.carbs, Modifier.weight(1f))
             MacroGauge(stringResource(R.string.fat), ui.total.fat, ui.targets.fatG, colors.fat, Modifier.weight(1f))
@@ -267,26 +283,46 @@ private fun CalorieCard(ui: DayUi) {
 }
 
 @Composable
-private fun SideStat(value: String, label: String, modifier: Modifier) {
-    Column(modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(
-            label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+private fun CalorieStat(label: String, kcal: Number) {
+    Column {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Amount(kcal.grouped(), stringResource(R.string.kcal), MaterialTheme.typography.headlineMedium)
     }
 }
 
 @Composable
 private fun MacroGauge(label: String, value: Double, goal: Int, color: Color, modifier: Modifier) {
-    Column(modifier, Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        ProgressLine(if (goal > 0) (value / goal).toFloat() else 0f, color)
+    Column(modifier) {
         Text(
-            stringResource(R.string.of_grams, value.grouped(), goal), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        val style = MaterialTheme.typography.titleLarge
+        // Fixed height, so that the three bars stay level when one of the numbers has to shrink.
+        Box(Modifier.height(with(LocalDensity.current) { style.lineHeight.toDp() }), Alignment.CenterStart) {
+            Amount(
+                value.grouped(), stringResource(R.string.of_grams, goal.grouped()), style, Modifier.wrapContentHeight(unbounded = true),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        ProgressLine(if (goal > 0) (value / goal).toFloat() else 0f, color)
     }
+}
+
+/** A number with a smaller, quieter [unit]. Always one line: it shrinks when the space or a large font leaves no room. */
+@Composable
+private fun Amount(value: String, unit: String?, style: TextStyle, modifier: Modifier = Modifier) {
+    val quiet = SpanStyle(
+        MaterialTheme.colorScheme.onSurfaceVariant, 0.58.em, FontWeight.Medium, letterSpacing = 0.em,
+    )
+    Text(
+        buildAnnotatedString {
+            append(value)
+            if (unit != null) withStyle(quiet) { append(" $unit") }
+        },
+        modifier, style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1,
+        autoSize = TextAutoSize.StepBased(10.sp, style.fontSize, 0.5.sp),
+    )
 }
 
 @Composable

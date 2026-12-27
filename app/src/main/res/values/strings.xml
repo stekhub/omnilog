@@ -43,7 +43,7 @@
     <string name="carbs">Carbs</string>
     <string name="fat">Fat</string>
     <string name="grams">%1$s g</string>
-    <string name="of_grams">%1$s of %2$d g</string>
+    <string name="of_grams">/ %1$s g</string>
     <string name="macro_line">P %1$s  C %2$s  F %3$s</string>
     <string name="kilograms">%1$s kg</string>
     <string name="steps">Steps</string>
