@@ -7,6 +7,9 @@ import com.omnilog.app.data.remote.MealPhotoAnalyzer
 import com.omnilog.app.data.remote.OpenFoodFactsApi
 import com.omnilog.app.data.remote.UsdaApi
 import com.omnilog.app.data.settings.ClaudeModel
+import com.omnilog.app.ui.ai.AiUi
+import com.omnilog.app.ui.ai.toItems
+import com.omnilog.app.ui.components.toNumber
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -89,7 +92,7 @@ class FoodApiTest {
 class MealPhotoAnalyzerTest {
     private val server = MockWebServer()
     private val photo = byteArrayOf(1, 2, 3)
-    private val estimate = """{"contains_food":true,"items":[{"name":"Rice","grams":200,"kcal":260,"protein_g":5.4,"carbs_g":57,"fat_g":0.6}],"confidence":"medium","note":"Assumed cooked weight."}"""
+    private val estimate = """{"kind":"meal","items":[{"name":"Rice","grams":200,"kcal":260,"protein_g":5.4,"carbs_g":57,"fat_g":0.6}],"confidence":"medium","note":"Assumed cooked weight."}"""
 
     @Before fun start() = server.start()
     @After fun stop() = server.close()
@@ -101,8 +104,8 @@ class MealPhotoAnalyzerTest {
     private fun reply(code: Int, body: String) =
         server.enqueue(MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").addHeader("x-should-retry", "false").body(body).build())
 
-    private suspend fun analyze(model: ClaudeModel = ClaudeModel.OPUS, details: String = "200 g rice") =
-        MealPhotoAnalyzer(server.url("/").toString().trimEnd('/')).analyze("test-key", model, photo, details)
+    private suspend fun analyze(model: ClaudeModel = ClaudeModel.OPUS, details: String = "200 g rice", eaten: Double? = null) =
+        MealPhotoAnalyzer(server.url("/").toString().trimEnd('/')).analyze("test-key", model, photo, details, eaten)
 
     private suspend fun assertFails(expected: AnalysisError) {
         try {
@@ -135,6 +138,15 @@ class MealPhotoAnalyzerTest {
         assertFalse(format["schema"]!!.jsonObject["additionalProperties"]!!.jsonPrimitive.boolean)
     }
 
+    @Test fun `sends the amount eaten and reads a label`() = runTest {
+        enqueue("end_turn", """{"kind":"label","items":[{"name":"Granola","grams":100,"kcal":450,"protein_g":9.5,"carbs_g":60,"fat_g":18}],"confidence":"high","note":""}""")
+        val result = analyze(details = "", eaten = 45.0)
+        assertEquals(MealEstimate.Kind.LABEL, result.kind)
+        val sent = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray[1]
+        val text = sent.jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(text, text.contains("45.0 g in total") && !text.contains("Details"))
+    }
+
     @Test fun `haiku is asked without server-side fallbacks`() = runTest {
         enqueue("end_turn", estimate)
         analyze(ClaudeModel.HAIKU)
@@ -151,11 +163,45 @@ class MealPhotoAnalyzerTest {
     @Test fun `reports refusals, truncation and API errors`() = runTest {
         enqueue("refusal", null)
         assertFails(AnalysisError.DECLINED)
-        enqueue("max_tokens", """{"contains_food":""")
+        enqueue("max_tokens", """{"kind":""")
         assertFails(AnalysisError.FAILED)
         reply(401, """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""")
         assertFails(AnalysisError.INVALID_KEY)
         reply(429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}""")
         assertFails(AnalysisError.RATE_LIMITED)
+    }
+}
+
+class EstimateItemsTest {
+    private fun estimate(kind: MealEstimate.Kind, vararg items: MealEstimate.Item) =
+        MealEstimate(kind, items.toList(), MealEstimate.Confidence.HIGH, "")
+    private val granola = MealEstimate.Item("Granola", 100.0, 450.0, 9.5, 60.0, 18.0)
+
+    @Test fun `label values are scaled to the amount eaten`() {
+        val form = estimate(MealEstimate.Kind.LABEL, granola).toItems(40.0).single().form
+        assertEquals(
+            listOf(40.0, 180.0, 3.8, 24.0, 7.2),
+            listOf(form.amount, form.kcal, form.protein, form.carbs, form.fat).map { it.toNumber() },
+        )
+    }
+
+    @Test fun `a label without an amount cannot be saved until one is entered`() {
+        val item = estimate(MealEstimate.Kind.LABEL, granola).toItems(null).single()
+        val ui = AiUi(items = listOf(item), isLabel = true)
+        assertTrue(ui.amountMissing)
+        assertFalse(ui.canSave)
+        val filled = item.copy(form = item.form.withAmount("200", item.base))
+        assertEquals(900.0, filled.form.kcal.toNumber()!!, 0.0)
+        assertTrue(ui.copy(items = listOf(filled)).canSave)
+    }
+
+    @Test fun `a plate keeps its estimated weights unless the total is known`() {
+        val plate = estimate(
+            MealEstimate.Kind.MEAL, MealEstimate.Item("Rice", 200.0, 260.0, 5.4, 57.0, 0.6),
+            MealEstimate.Item("Chicken", 100.0, 200.0, 30.0, 0.0, 8.0),
+        )
+        assertEquals(listOf(200.0, 100.0), plate.toItems(null).map { it.form.amount.toNumber() })
+        assertEquals(listOf(300.0, 150.0), plate.toItems(450.0).map { it.form.amount.toNumber() })
+        assertEquals(690.0, AiUi(items = plate.toItems(450.0)).total.kcal, 0.0)
     }
 }

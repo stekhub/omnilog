@@ -41,12 +41,36 @@ import kotlin.math.roundToInt
 
 data class AiItem(val base: NutritionForm, val form: NutritionForm = base)
 
+/**
+ * The estimate as editable items. With [eatenGrams] everything is scaled to that total weight, which turns the 100 g
+ * values of a label into what was eaten. A label without it starts with an empty amount for the person to fill in.
+ */
+fun MealEstimate.toItems(eatenGrams: Double?): List<AiItem> {
+    val total = items.sumOf { it.grams }
+    return items.map { item ->
+        val base = NutritionForm(
+            item.name, item.grams.forInput(0), item.kcal.forInput(0), item.protein.forInput(), item.carbs.forInput(),
+            item.fat.forInput(),
+        )
+        val form = when {
+            eatenGrams != null && total > 0 -> base.withAmount((item.grams * eatenGrams / total).forInput(), base)
+            kind == MealEstimate.Kind.LABEL -> base.copy(amount = "")
+            else -> base
+        }
+        AiItem(base, form)
+    }
+}
+
 data class AiUi(
-    val photo: Bitmap? = null, val details: String = "", val analyzing: Boolean = false, val error: AnalysisError? = null,
+    val photo: Bitmap? = null, val eaten: String = "", val details: String = "", val analyzing: Boolean = false, val error: AnalysisError? = null,
     val noFood: Boolean = false, val photoFailed: Boolean = false, val saving: Boolean = false,
-    val items: List<AiItem>? = null, val confidence: MealEstimate.Confidence? = null, val note: String = "",
+    val items: List<AiItem>? = null, val isLabel: Boolean = false, val confidence: MealEstimate.Confidence? = null, val note: String = "",
 ) {
     val total get() = items.orEmpty().fold(Macros()) { sum, i -> sum + i.form.macros() }
+
+    /** A label only says what 100 g contain, so its amount has to come from the person. */
+    val amountMissing get() = isLabel && items.orEmpty().any { (it.form.amount.toNumber() ?: 0.0) <= 0 }
+    val canSave get() = !saving && !items.isNullOrEmpty() && items.all { it.form.valid } && !amountMissing
 }
 
 private fun NutritionForm.macros() =
@@ -88,6 +112,8 @@ class AiMealViewModel @Inject constructor(
         }
     }
 
+    fun setEaten(text: String) = _ui.update { it.copy(eaten = text) }
+
     fun setDetails(text: String) = _ui.update { it.copy(details = text) }
 
     fun analyze() {
@@ -101,12 +127,14 @@ class AiMealViewModel @Inject constructor(
                 val jpeg = withContext(Dispatchers.Default) {
                     ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
                 }
-                val estimate = analyzer.analyze(key, settings.model.first(), jpeg, state.details)
-                val found = estimate.containsFood && estimate.items.isNotEmpty()
+                val eaten = state.eaten.toNumber()?.takeIf { it > 0 }
+                val estimate = analyzer.analyze(key, settings.model.first(), jpeg, state.details, eaten)
+                val found = estimate.kind != MealEstimate.Kind.NONE && estimate.items.isNotEmpty()
                 _ui.update {
                     it.copy(
                         noFood = !found, confidence = estimate.confidence, note = estimate.note,
-                        items = if (found) estimate.items.map(::toItem) else null,
+                        isLabel = estimate.kind == MealEstimate.Kind.LABEL,
+                        items = if (found) estimate.toItems(eaten) else null,
                     )
                 }
             } catch (e: AnalysisException) {
@@ -136,8 +164,7 @@ class AiMealViewModel @Inject constructor(
     fun remove(index: Int) = _ui.update { state -> state.copy(items = state.items?.filterIndexed { i, _ -> i != index }) }
 
     fun save(day: LocalDate, meal: Meal, onSaved: () -> Unit) {
-        val items = _ui.value.items?.filter { it.form.valid } ?: return
-        if (_ui.value.saving) return
+        val items = _ui.value.takeIf { it.canSave }?.items ?: return
         _ui.update { it.copy(saving = true) }
         viewModelScope.launch {
             foods.addEntries(
@@ -147,13 +174,6 @@ class AiMealViewModel @Inject constructor(
             onSaved()
         }
     }
-
-    private fun toItem(item: MealEstimate.Item) = AiItem(
-        NutritionForm(
-            item.name, item.grams.forInput(0), item.kcal.forInput(0), item.protein.forInput(), item.carbs.forInput(),
-            item.fat.forInput(),
-        ),
-    )
 
     private fun Bitmap.scaledDown(): Bitmap {
         val scale = MAX_EDGE.toFloat() / max(width, height)

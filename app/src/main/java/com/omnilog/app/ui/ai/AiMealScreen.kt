@@ -73,6 +73,7 @@ import com.omnilog.app.ui.components.AppCard
 import com.omnilog.app.ui.components.BackButton
 import com.omnilog.app.ui.components.CameraPreview
 import com.omnilog.app.ui.components.MacroSummary
+import com.omnilog.app.ui.components.NumberField
 import com.omnilog.app.ui.day.NutritionFields
 import com.omnilog.app.ui.food.MealPicker
 import java.time.LocalDate
@@ -107,7 +108,8 @@ fun AiMealScreen(
                     Image(
                         it.asImageBitmap(), stringResource(R.string.meal_photo),
                         Modifier.fillMaxWidth().heightIn(max = if (ui.items == null) 320.dp else 180.dp).clip(MaterialTheme.shapes.large),
-                        contentScale = ContentScale.Crop,
+                        // Before sending, show all of it, so a tall screenshot of a label can be checked.
+                        contentScale = if (ui.items == null) ContentScale.Fit else ContentScale.Crop,
                     )
                 }
                 if (ui.items == null) DetailsStage(ui, viewModel)
@@ -169,6 +171,13 @@ private fun CameraStage(photoFailed: Boolean, viewModel: AiMealViewModel, onClos
 
 @Composable
 private fun DetailsStage(ui: AiUi, viewModel: AiMealViewModel) {
+    Column {
+        NumberField(ui.eaten, viewModel::setEaten, stringResource(R.string.amount_eaten), Modifier.fillMaxWidth(), "g")
+        Text(
+            stringResource(R.string.amount_eaten_hint), Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     OutlinedTextField(
         ui.details, viewModel::setDetails, Modifier.fillMaxWidth(), enabled = !ui.analyzing,
         label = { Text(stringResource(R.string.details)) }, placeholder = { Text(stringResource(R.string.details_hint)) },
@@ -216,6 +225,12 @@ private fun ReviewStage(ui: AiUi, viewModel: AiMealViewModel, onSave: () -> Unit
             Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (ui.amountMissing) {
+            Text(
+                stringResource(R.string.label_amount_missing), Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
     items.forEachIndexed { i, item ->
         AppCard(Modifier.fillMaxWidth()) {
@@ -226,7 +241,7 @@ private fun ReviewStage(ui: AiUi, viewModel: AiMealViewModel, onSave: () -> Unit
         }
     }
     Button(
-        onSave, Modifier.fillMaxWidth().height(56.dp), enabled = items.isNotEmpty() && items.all { it.form.valid } && !ui.saving,
+        onSave, Modifier.fillMaxWidth().height(56.dp), enabled = ui.canSave,
     ) { Text(stringResource(R.string.add_to_diary)) }
 }
 
