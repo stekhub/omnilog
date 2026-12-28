@@ -159,7 +159,7 @@ fun OptionsScreen(onOpenGoals: () -> Unit, onOpenPlans: () -> Unit, viewModel: O
                 OptionRow(Icons.Rounded.Person, colors.calories, R.string.body_and_goals, stringResource(R.string.body_and_goals_text), onOpenGoals)
                 OptionRow(Icons.Rounded.FitnessCenter, colors.training, R.string.training_plans, stringResource(R.string.training_plans_text), onOpenPlans)
             }
-            SectionTitle(stringResource(R.string.ai_photo))
+            SectionTitle(stringResource(R.string.ai_estimates))
             Group {
                 OptionRow(
                     Icons.Rounded.Key, colors.protein, R.string.claude_key,

@@ -113,6 +113,8 @@
     <string name="next_day">Next day</string>
     <string name="open_calendar">Open calendar</string>
     <string name="ai_photo">AI photo</string>
+    <string name="ai_text">AI text</string>
+    <string name="ai_estimates">AI photo and text</string>
     <string name="nothing_logged">Nothing logged</string>
     <string name="added_to">Added to %1$s</string>
     <string name="add_to">Add to %1$s</string>
@@ -180,14 +182,19 @@
     <string name="label_amount_missing">These are the values for 100 g. Enter how much you ate below.</string>
     <string name="details">Details (optional)</string>
     <string name="details_hint">For example: 200 g rice, chicken fried in butter</string>
+    <string name="describe_meal">What did you eat?</string>
+    <string name="describe_meal_example">For example: 2 slices of toast with butter, a fried egg and a glass of orange juice</string>
+    <string name="describe_meal_hint">One or more foods or drinks, in your own words. Amounts make it more accurate. Without them, a normal serving is assumed.</string>
     <string name="analyze">Get calories and macros</string>
     <string name="analyzing">Analyzing…</string>
     <string name="ai_privacy">The photo and your details are sent to the Claude API. Omnilog doesn’t keep the photo.</string>
+    <string name="ai_privacy_text">Your text is sent to the Claude API.</string>
+    <string name="ai_no_food_text">No food or drink found in your text. Describe what you ate and try again.</string>
     <string name="ai_no_food">No food or nutrition label found in this photo. Go back and take another one, or add details.</string>
     <string name="ai_invalid_key">The Claude API didn’t accept your key. Check it in Options.</string>
     <string name="ai_rate_limited">Too many requests or no credit left. Wait a moment, or check your Claude account.</string>
     <string name="ai_offline">The Claude API can’t be reached. Check your connection.</string>
-    <string name="ai_declined">Claude declined to analyze this photo. Try another one.</string>
+    <string name="ai_declined">Claude declined this request. Try another photo or change your text.</string>
     <string name="ai_failed">That didn’t work. Try again.</string>
     <string name="confidence_high">High confidence.</string>
     <string name="confidence_medium">Medium confidence.</string>
@@ -195,7 +202,7 @@
     <string name="add_to_which_meal">Which meal should this go in?</string>
     <string name="add_to_diary">Add to diary</string>
     <string name="key_needed">Add your Claude API key</string>
-    <string name="key_needed_text">Photo estimates run on your own Claude account. Create a key in the Claude Console and save it in Options.</string>
+    <string name="key_needed_text">AI estimates run on your own Claude account. Create a key in the Claude Console and save it in Options.</string>
     <string name="open_options">Open Options</string>
 
     <!-- Training -->

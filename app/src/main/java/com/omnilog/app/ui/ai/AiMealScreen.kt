@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -60,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -80,9 +85,10 @@ import com.omnilog.app.ui.day.NutritionFields
 import com.omnilog.app.ui.food.MealPicker
 import java.time.LocalDate
 
+/** Estimates a meal from a photo or, with [fromText], from a description in words. */
 @Composable
 fun AiMealScreen(
-    day: LocalDate, initialMeal: Meal?, onBack: () -> Unit, onSaved: (Meal) -> Unit, onOpenOptions: () -> Unit,
+    day: LocalDate, initialMeal: Meal?, fromText: Boolean, onBack: () -> Unit, onSaved: (Meal) -> Unit, onOpenOptions: () -> Unit,
     viewModel: AiMealViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -90,15 +96,16 @@ fun AiMealScreen(
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     fun back() { if (!viewModel.back()) onBack() }
     BackHandler(onBack = ::back)
+    val title = stringResource(if (fromText) R.string.ai_text else R.string.ai_photo)
 
     when {
         hasKey == null -> Box(Modifier.fillMaxSize())
-        hasKey == false -> MissingKey(onBack, onOpenOptions)
-        ui.photo == null -> CameraStage(ui.photoFailed, viewModel, onBack)
+        hasKey == false -> MissingKey(title, onBack, onOpenOptions)
+        !fromText && ui.photo == null -> CameraStage(ui.photoFailed, viewModel, onBack)
         else -> Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { meal?.let { m -> MealPicker(m) { meal = it } } ?: Text(stringResource(R.string.ai_photo)) },
+                    title = { meal?.let { m -> MealPicker(m) { meal = it } } ?: Text(title) },
                     navigationIcon = { BackButton(::back) },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
@@ -116,7 +123,7 @@ fun AiMealScreen(
                         contentScale = if (ui.items == null) ContentScale.Fit else ContentScale.Crop,
                     )
                 }
-                if (ui.items == null) DetailsStage(ui, viewModel)
+                if (ui.items == null) InputStage(ui, fromText, viewModel)
                 else ReviewStage(ui, viewModel, meal) { target -> viewModel.save(day, target) { onSaved(target) } }
             }
         }
@@ -174,21 +181,24 @@ private fun CameraStage(photoFailed: Boolean, viewModel: AiMealViewModel, onClos
 }
 
 @Composable
-private fun DetailsStage(ui: AiUi, viewModel: AiMealViewModel) {
-    Column {
-        NumberField(ui.eaten, viewModel::setEaten, stringResource(R.string.amount_eaten), Modifier.fillMaxWidth(), "g")
-        Text(
-            stringResource(R.string.amount_eaten_hint), Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun InputStage(ui: AiUi, fromText: Boolean, viewModel: AiMealViewModel) {
+    if (fromText) DescriptionField(ui, viewModel::setDetails)
+    else {
+        Column {
+            NumberField(ui.eaten, viewModel::setEaten, stringResource(R.string.amount_eaten), Modifier.fillMaxWidth(), "g")
+            Text(
+                stringResource(R.string.amount_eaten_hint), Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedTextField(
+            ui.details, viewModel::setDetails, Modifier.fillMaxWidth(), enabled = !ui.analyzing,
+            label = { Text(stringResource(R.string.details)) }, placeholder = { Text(stringResource(R.string.details_hint)) },
+            minLines = 3, shape = MaterialTheme.shapes.medium,
         )
     }
-    OutlinedTextField(
-        ui.details, viewModel::setDetails, Modifier.fillMaxWidth(), enabled = !ui.analyzing,
-        label = { Text(stringResource(R.string.details)) }, placeholder = { Text(stringResource(R.string.details_hint)) },
-        minLines = 3, shape = MaterialTheme.shapes.medium,
-    )
     val problem = when {
-        ui.noFood -> R.string.ai_no_food
+        ui.noFood -> if (fromText) R.string.ai_no_food_text else R.string.ai_no_food
         else -> when (ui.error) {
             AnalysisError.INVALID_KEY -> R.string.ai_invalid_key
             AnalysisError.RATE_LIMITED -> R.string.ai_rate_limited
@@ -199,7 +209,7 @@ private fun DetailsStage(ui: AiUi, viewModel: AiMealViewModel) {
         }
     }
     problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-    Button(viewModel::analyze, Modifier.fillMaxWidth().height(56.dp), enabled = !ui.analyzing) {
+    Button(viewModel::analyze, Modifier.fillMaxWidth().height(56.dp), enabled = ui.canAnalyze) {
         if (ui.analyzing) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text(stringResource(R.string.analyzing), Modifier.padding(start = 12.dp))
@@ -209,9 +219,29 @@ private fun DetailsStage(ui: AiUi, viewModel: AiMealViewModel) {
         }
     }
     Text(
-        stringResource(R.string.ai_privacy), style = MaterialTheme.typography.bodySmall,
+        stringResource(if (fromText) R.string.ai_privacy_text else R.string.ai_privacy), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+@Composable
+private fun DescriptionField(ui: AiUi, onChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    // Ready to type at once, but without covering a problem or an earlier text with the keyboard.
+    LaunchedEffect(Unit) { if (ui.details.isEmpty()) focus.requestFocus() }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.describe_meal), style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            ui.details, onChange, Modifier.fillMaxWidth().focusRequester(focus), enabled = !ui.analyzing,
+            placeholder = { Text(stringResource(R.string.describe_meal_example)) }, minLines = 4,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            shape = MaterialTheme.shapes.medium,
+        )
+        Text(
+            stringResource(R.string.describe_meal_hint), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -274,11 +304,11 @@ private fun MealButtons(enabled: Boolean, onPick: (Meal) -> Unit) {
 }
 
 @Composable
-private fun MissingKey(onBack: () -> Unit, onOpenOptions: () -> Unit) {
+private fun MissingKey(title: String, onBack: () -> Unit, onOpenOptions: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.ai_photo)) }, navigationIcon = { BackButton(onBack) },
+                title = { Text(title) }, navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },

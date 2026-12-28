@@ -58,7 +58,7 @@ import java.time.LocalDate
 @Serializable data object OptionsKey : NavKey
 @Serializable data class AddFoodKey(val day: Long, val meal: Meal) : NavKey
 /** Without a [meal] the person picks one when saving. */
-@Serializable data class AiMealKey(val day: Long, val meal: Meal? = null) : NavKey
+@Serializable data class AiMealKey(val day: Long, val meal: Meal? = null, val fromText: Boolean = false) : NavKey
 @Serializable data class WorkoutKey(val id: Long) : NavKey
 @Serializable data object GoalsKey : NavKey
 @Serializable data object PlansKey : NavKey
@@ -80,7 +80,7 @@ fun AppRoot(onboarded: Boolean) {
     // The day screen is always the root. The other tabs sit on top of it, so "back" leads to the day.
     val backStack = rememberNavBackStack(DayKey)
     var selectedDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
-    var photoSavedTo by rememberSaveable { mutableStateOf<Meal?>(null) }
+    var aiSavedTo by rememberSaveable { mutableStateOf<Meal?>(null) }
     val current = backStack.lastOrNull()
     val currentTab = Tab.entries.firstOrNull { it.key == current }
 
@@ -107,7 +107,7 @@ fun AppRoot(onboarded: Boolean) {
                             onDayChange = { selectedDay = it.toEpochDay() },
                             onOpenCalendar = { openTab(CalendarKey) },
                             onAddFood = { day, meal -> open(AddFoodKey(day.toEpochDay(), meal)) },
-                            onAiMeal = { open(AiMealKey(it.toEpochDay())) },
+                            onAiMeal = { day, fromText -> open(AiMealKey(day.toEpochDay(), fromText = fromText)) },
                             onOpenWorkout = { open(WorkoutKey(it)) },
                             onCreatePlan = { open(PlanEditorKey(null)) },
                         )
@@ -121,15 +121,15 @@ fun AppRoot(onboarded: Boolean) {
                     }
                     entry<AddFoodKey> { key ->
                         AddFoodScreen(
-                            LocalDate.ofEpochDay(key.day), key.meal, photoSavedTo, { photoSavedTo = null }, onBack = ::back,
-                            onPhoto = { open(AiMealKey(key.day, it)) },
+                            LocalDate.ofEpochDay(key.day), key.meal, aiSavedTo, { aiSavedTo = null }, onBack = ::back,
+                            onAiMeal = { meal, fromText -> open(AiMealKey(key.day, meal, fromText)) },
                         )
                     }
                     entry<AiMealKey> { key ->
                         AiMealScreen(
-                            LocalDate.ofEpochDay(key.day), key.meal, onBack = ::back,
+                            LocalDate.ofEpochDay(key.day), key.meal, key.fromText, onBack = ::back,
                             // With a meal it was opened from the adding screen, which then confirms the save.
-                            onSaved = { back(); if (key.meal != null) photoSavedTo = it },
+                            onSaved = { back(); if (key.meal != null) aiSavedTo = it },
                             onOpenOptions = { openTab(OptionsKey) },
                         )
                     }

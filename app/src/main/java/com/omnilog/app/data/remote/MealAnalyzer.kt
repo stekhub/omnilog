@@ -64,11 +64,15 @@ enum class AnalysisError { INVALID_KEY, RATE_LIMITED, OFFLINE, DECLINED, FAILED 
 
 class AnalysisException(val error: AnalysisError, cause: Throwable? = null) : Exception(error.name, cause)
 
-/** Sends a photo of a meal or a nutrition label to the Claude API and returns calories and macros as structured JSON. */
-class MealPhotoAnalyzer(private val baseUrl: String? = null) {
+/**
+ * Sends a photo of a meal or a nutrition label, or just a description in words, to the Claude API and returns calories
+ * and macros as structured JSON.
+ */
+class MealAnalyzer(private val baseUrl: String? = null) {
 
+    /** Without [jpeg] the estimate rests on [details] alone. */
     suspend fun analyze(
-        apiKey: String, model: ClaudeModel, jpeg: ByteArray, details: String, eatenGrams: Double? = null,
+        apiKey: String, model: ClaudeModel, jpeg: ByteArray?, details: String, eatenGrams: Double? = null,
     ): MealEstimate =
         runInterruptible(Dispatchers.IO) {
             val client = AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(Duration.ofMinutes(2))
@@ -110,35 +114,28 @@ class MealPhotoAnalyzer(private val baseUrl: String? = null) {
         }
     }
 
-    private fun request(model: ClaudeModel, jpeg: ByteArray, details: String, eatenGrams: Double?): MessageCreateParams {
-        val image = BetaImageBlockParam.builder().source(
-            BetaBase64ImageSource.builder()
-                .mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG)
-                .data(Base64.getEncoder().encodeToString(jpeg))
-                .build(),
-        ).build()
-        val text = buildString {
+    private fun request(model: ClaudeModel, jpeg: ByteArray?, details: String, eatenGrams: Double?): MessageCreateParams {
+        val text = if (jpeg == null) details.trim() else buildString {
             append("Work out the nutrition from this photo.")
             eatenGrams?.let { append("\nThe person ate $it g in total.") }
             if (details.isNotBlank()) append("\nDetails from the person who ate it:\n${details.trim()}")
         }
+        val content = listOfNotNull(
+            jpeg?.let { BetaContentBlockParam.ofImage(image(it)) },
+            BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(text).build()),
+        )
 
         return MessageCreateParams.builder()
             .model(model.id)
             .maxTokens(16_000)
-            .system(SYSTEM_PROMPT)
+            .system(if (jpeg == null) TEXT_PROMPT else PHOTO_PROMPT)
             .outputConfig(
                 BetaOutputConfig.builder()
                     .effort(BetaOutputConfig.Effort.MEDIUM)
-                    .format(BetaJsonOutputFormat.builder().schema(SCHEMA).build())
+                    .format(BetaJsonOutputFormat.builder().schema(if (jpeg == null) TEXT_SCHEMA else PHOTO_SCHEMA).build())
                     .build(),
             )
-            .addUserMessageOfContentBlockParams(
-                listOf(
-                    BetaContentBlockParam.ofImage(image),
-                    BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(text).build()),
-                ),
-            )
+            .addUserMessageOfContentBlockParams(content)
             .apply {
                 if (model.supportsFallbacks) {
                     addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
@@ -148,10 +145,17 @@ class MealPhotoAnalyzer(private val baseUrl: String? = null) {
             .build()
     }
 
+    private fun image(jpeg: ByteArray) = BetaImageBlockParam.builder().source(
+        BetaBase64ImageSource.builder()
+            .mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG)
+            .data(Base64.getEncoder().encodeToString(jpeg))
+            .build(),
+    ).build()
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
 
-        val SYSTEM_PROMPT = """
+        val PHOTO_PROMPT = """
             You work out nutrition from a photo or screenshot for a calorie tracking app. Set kind to what it shows.
 
             meal: food or drink. List each distinct food or drink as its own item with its edible weight in grams, and the calories and
@@ -174,7 +178,31 @@ class MealPhotoAnalyzer(private val baseUrl: String? = null) {
             Put the assumption that affects the result most into note, in one short sentence, or leave it empty if there is none.
         """.trimIndent()
 
-        val SCHEMA: BetaJsonOutputFormat.Schema = run {
+        val TEXT_PROMPT = """
+            You work out nutrition for a calorie tracking app from what a person writes about one or more things they ate
+            or drank. Set kind to meal, or to none with no items if the text names nothing to eat or drink.
+
+            List each food or drink as its own item with its edible weight in grams, and the calories and macros for that
+            whole portion, not per 100 g. Keep a dish together as one item unless the person lists its parts. Count 1 ml of
+            a drink as 1 g.
+
+            Use every amount the person gives, and turn pieces, slices, cups and spoons into grams. Without an amount,
+            assume one ordinary serving. Take weights as the weight eaten, so cooked for rice, pasta and meat, unless the
+            person says raw or dry. If they state calories or macros, use those. For brands and restaurants, use that
+            product's usual values. Include the fat, dressing or sauce that normally belongs to a dish, but do not add any
+            to food that is eaten plain.
+
+            Set confidence to high if foods and amounts are clear, to medium if you had to assume some amounts, and to low
+            if most of it is a guess.
+            Use short everyday item names in the language the person wrote in.
+            Put the assumption that affects the result most into note, in one short sentence in that language, or leave it
+            empty if there is none.
+        """.trimIndent()
+
+        val PHOTO_SCHEMA = schema("meal", "label", "none")
+        val TEXT_SCHEMA = schema("meal", "none")
+
+        fun schema(vararg kinds: String): BetaJsonOutputFormat.Schema {
             fun type(name: String, description: String? = null) =
                 listOfNotNull("type" to name, description?.let { "description" to it }).toMap()
 
@@ -187,7 +215,7 @@ class MealPhotoAnalyzer(private val baseUrl: String? = null) {
                 "fat_g" to type("number"),
             )
             val properties = mapOf(
-                "kind" to mapOf("type" to "string", "enum" to listOf("meal", "label", "none")),
+                "kind" to mapOf("type" to "string", "enum" to kinds.toList()),
                 "items" to mapOf(
                     "type" to "array",
                     "items" to mapOf(
@@ -198,7 +226,7 @@ class MealPhotoAnalyzer(private val baseUrl: String? = null) {
                 "confidence" to mapOf("type" to "string", "enum" to listOf("low", "medium", "high")),
                 "note" to type("string"),
             )
-            BetaJsonOutputFormat.Schema.builder()
+            return BetaJsonOutputFormat.Schema.builder()
                 .putAdditionalProperty("type", JsonValue.from("object"))
                 .putAdditionalProperty("properties", JsonValue.from(properties))
                 .putAdditionalProperty("required", JsonValue.from(properties.keys.toList()))

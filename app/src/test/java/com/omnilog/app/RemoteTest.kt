@@ -3,7 +3,7 @@ package com.omnilog.app
 import com.omnilog.app.data.remote.AnalysisError
 import com.omnilog.app.data.remote.AnalysisException
 import com.omnilog.app.data.remote.MealEstimate
-import com.omnilog.app.data.remote.MealPhotoAnalyzer
+import com.omnilog.app.data.remote.MealAnalyzer
 import com.omnilog.app.data.remote.OpenFoodFactsApi
 import com.omnilog.app.data.remote.UsdaApi
 import com.omnilog.app.data.settings.ClaudeModel
@@ -89,7 +89,7 @@ class FoodApiTest {
     }
 }
 
-class MealPhotoAnalyzerTest {
+class MealAnalyzerTest {
     private val server = MockWebServer()
     private val photo = byteArrayOf(1, 2, 3)
     private val estimate = """{"kind":"meal","items":[{"name":"Rice","grams":200,"kcal":260,"protein_g":5.4,"carbs_g":57,"fat_g":0.6}],"confidence":"medium","note":"Assumed cooked weight."}"""
@@ -104,8 +104,8 @@ class MealPhotoAnalyzerTest {
     private fun reply(code: Int, body: String) =
         server.enqueue(MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").addHeader("x-should-retry", "false").body(body).build())
 
-    private suspend fun analyze(model: ClaudeModel = ClaudeModel.OPUS, details: String = "200 g rice", eaten: Double? = null) =
-        MealPhotoAnalyzer(server.url("/").toString().trimEnd('/')).analyze("test-key", model, photo, details, eaten)
+    private suspend fun analyze(model: ClaudeModel = ClaudeModel.OPUS, details: String = "200 g rice", eaten: Double? = null, photo: ByteArray? = this.photo) =
+        MealAnalyzer(server.url("/").toString().trimEnd('/')).analyze("test-key", model, photo, details, eaten)
 
     private suspend fun assertFails(expected: AnalysisError) {
         try {
@@ -145,6 +145,18 @@ class MealPhotoAnalyzerTest {
         val sent = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray[1]
         val text = sent.jsonObject["text"]!!.jsonPrimitive.content
         assertTrue(text, text.contains("45.0 g in total") && !text.contains("Details"))
+    }
+
+    @Test fun `without a photo only the description is sent`() = runTest {
+        enqueue("end_turn", estimate)
+        assertEquals("Rice", analyze(details = " 200 g rice and a cola\n", photo = null).items.single().name)
+        val body = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        val content = body["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray.single().jsonObject
+        assertEquals("200 g rice and a cola", content["text"]!!.jsonPrimitive.content)
+        val prompt = body["system"].toString()
+        assertTrue(prompt, prompt.contains("what a person writes") && !prompt.contains("photo"))
+        val kinds = body["output_config"]!!.jsonObject["format"]!!.jsonObject["schema"]!!.jsonObject["properties"]!!.jsonObject["kind"]!!.jsonObject["enum"]!!
+        assertEquals(listOf("meal", "none"), kinds.jsonArray.map { it.jsonPrimitive.content })
     }
 
     @Test fun `haiku is asked without server-side fallbacks`() = runTest {
@@ -193,6 +205,12 @@ class EstimateItemsTest {
         val filled = item.copy(form = item.form.withAmount("200", item.base))
         assertEquals(900.0, filled.form.kcal.toNumber()!!, 0.0)
         assertTrue(ui.copy(items = listOf(filled)).canSave)
+    }
+
+    @Test fun `an analysis needs a description when there is no photo`() {
+        assertFalse(AiUi(details = "  ").canAnalyze)
+        assertTrue(AiUi(details = "an apple").canAnalyze)
+        assertFalse(AiUi(details = "an apple", analyzing = true).canAnalyze)
     }
 
     @Test fun `a plate keeps its estimated weights unless the total is known`() {

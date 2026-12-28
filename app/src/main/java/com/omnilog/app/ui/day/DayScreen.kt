@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,13 +27,13 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -43,10 +44,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,9 +65,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -108,7 +113,7 @@ private sealed interface Sheet {
 @Composable
 fun DayScreen(
     day: LocalDate, onDayChange: (LocalDate) -> Unit, onOpenCalendar: () -> Unit,
-    onAddFood: (LocalDate, Meal) -> Unit, onAiMeal: (LocalDate) -> Unit,
+    onAddFood: (LocalDate, Meal) -> Unit, onAiMeal: (LocalDate, fromText: Boolean) -> Unit,
     onOpenWorkout: (Long) -> Unit, onCreatePlan: () -> Unit, viewModel: DayViewModel = hiltViewModel(),
 ) {
     var today by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
@@ -183,13 +188,7 @@ fun DayScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onAiMeal(day) },
-                icon = { Icon(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo)) }, text = { Text(stringResource(R.string.ai_photo)) },
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        },
+        floatingActionButton = { AiButtons { fromText -> onAiMeal(day, fromText) } },
         floatingActionButtonPosition = FabPosition.Center, // keeps the + buttons on the right free
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -241,6 +240,29 @@ fun DayScreen(
             onCreate = { sheet = null; onCreatePlan() },
         )
         null -> Unit
+    }
+}
+
+/** One floating pill with both ways to let the AI estimate a meal. */
+@Composable
+private fun AiButtons(onClick: (fromText: Boolean) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.medium, shadowElevation = 6.dp) {
+        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            AiButton(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo)) { onClick(false) }
+            VerticalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f))
+            AiButton(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_text)) { onClick(true) }
+        }
+    }
+}
+
+@Composable
+private fun AiButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 

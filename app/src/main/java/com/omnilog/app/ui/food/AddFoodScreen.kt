@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -98,11 +99,11 @@ import com.omnilog.app.ui.theme.metrics
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-/** Stays open after adding, so several foods can go in one after another. [photoSavedTo] is set when AI photo returns. */
+/** Stays open after adding, so several foods can go in one after another. [aiSavedTo] is set when an AI estimate was saved. */
 @Composable
 fun AddFoodScreen(
-    day: LocalDate, initialMeal: Meal, photoSavedTo: Meal?, onPhotoSavedShown: () -> Unit, onBack: () -> Unit,
-    onPhoto: (Meal) -> Unit, viewModel: AddFoodViewModel = hiltViewModel(),
+    day: LocalDate, initialMeal: Meal, aiSavedTo: Meal?, onAiSavedShown: () -> Unit, onBack: () -> Unit,
+    onAiMeal: (Meal, fromText: Boolean) -> Unit, viewModel: AddFoodViewModel = hiltViewModel(),
 ) {
     var meal by rememberSaveable { mutableStateOf(initialMeal) }
     var scanning by rememberSaveable { mutableStateOf(false) }
@@ -125,10 +126,10 @@ fun AddFoodScreen(
             snackbar.showSnackbar(resources.getString(R.string.added_to, resources.getString(to.label)))
         }
     }
-    LaunchedEffect(photoSavedTo) {
-        if (photoSavedTo != null) {
-            showAdded(photoSavedTo)
-            onPhotoSavedShown()
+    LaunchedEffect(aiSavedTo) {
+        if (aiSavedTo != null) {
+            showAdded(aiSavedTo)
+            onAiSavedShown()
         }
     }
 
@@ -178,7 +179,8 @@ fun AddFoodScreen(
             )
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                 QuickAction(Icons.Rounded.QrCodeScanner, stringResource(R.string.scan), Modifier.weight(1f)) { scanning = true }
-                QuickAction(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo), Modifier.weight(1f)) { onPhoto(meal) }
+                QuickAction(Icons.Rounded.PhotoCamera, stringResource(R.string.ai_photo), Modifier.weight(1f)) { onAiMeal(meal, false) }
+                QuickAction(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_text), Modifier.weight(1f)) { onAiMeal(meal, true) }
                 QuickAction(Icons.Rounded.Edit, stringResource(R.string.manual), Modifier.weight(1f)) { manual = true }
             }
             val state = search
@@ -265,9 +267,11 @@ fun MealPicker(meal: Meal, onChange: (Meal) -> Unit) {
 private fun QuickAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit,
 ) {
-    FilledTonalButton(onClick, modifier.height(48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-        Icon(icon, null, Modifier.size(18.dp))
-        Text(label, Modifier.padding(start = 6.dp), maxLines = 1)
+    FilledTonalButton(onClick, modifier, shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp, 10.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(icon, null, Modifier.size(22.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

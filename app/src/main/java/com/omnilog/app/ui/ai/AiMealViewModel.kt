@@ -10,8 +10,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.omnilog.app.data.remote.AnalysisError
 import com.omnilog.app.data.remote.AnalysisException
+import com.omnilog.app.data.remote.MealAnalyzer
 import com.omnilog.app.data.remote.MealEstimate
-import com.omnilog.app.data.remote.MealPhotoAnalyzer
 import com.omnilog.app.data.repo.FoodRepository
 import com.omnilog.app.data.repo.NewEntry
 import com.omnilog.app.data.settings.SettingsRepository
@@ -66,6 +66,7 @@ data class AiUi(
     val noFood: Boolean = false, val photoFailed: Boolean = false, val saving: Boolean = false,
     val items: List<AiItem>? = null, val isLabel: Boolean = false, val confidence: MealEstimate.Confidence? = null, val note: String = "",
 ) {
+    val canAnalyze get() = !analyzing && (photo != null || details.isNotBlank())
     val total get() = items.orEmpty().fold(Macros()) { sum, i -> sum + i.form.macros() }
 
     /** A label only says what 100 g contain, so its amount has to come from the person. */
@@ -78,7 +79,7 @@ private fun NutritionForm.macros() =
 
 @HiltViewModel
 class AiMealViewModel @Inject constructor(
-    private val analyzer: MealPhotoAnalyzer, private val settings: SettingsRepository, private val foods: FoodRepository,
+    private val analyzer: MealAnalyzer, private val settings: SettingsRepository, private val foods: FoodRepository,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(AiUi())
@@ -116,16 +117,18 @@ class AiMealViewModel @Inject constructor(
 
     fun setDetails(text: String) = _ui.update { it.copy(details = text) }
 
+    /** Uses the photo if there is one, otherwise only the text. */
     fun analyze() {
         val state = _ui.value
-        val photo = state.photo ?: return
-        if (state.analyzing) return
+        if (!state.canAnalyze) return
         job = viewModelScope.launch {
             _ui.update { it.copy(analyzing = true, error = null, noFood = false) }
             try {
                 val key = settings.claudeKey() ?: throw AnalysisException(AnalysisError.INVALID_KEY)
-                val jpeg = withContext(Dispatchers.Default) {
-                    ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+                val jpeg = state.photo?.let { photo ->
+                    withContext(Dispatchers.Default) {
+                        ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+                    }
                 }
                 val eaten = state.eaten.toNumber()?.takeIf { it > 0 }
                 val estimate = analyzer.analyze(key, settings.model.first(), jpeg, state.details, eaten)
