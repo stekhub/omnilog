@@ -97,6 +97,7 @@ import com.omnilog.app.ui.components.ProgressLine
 import com.omnilog.app.ui.components.full
 import com.omnilog.app.ui.components.grouped
 import com.omnilog.app.ui.components.icon
+import com.omnilog.app.ui.components.kilos
 import com.omnilog.app.ui.components.label
 import com.omnilog.app.ui.components.short
 import com.omnilog.app.ui.components.title
@@ -372,8 +373,9 @@ private fun WeightCard(ui: DayUi, date: LocalDate, modifier: Modifier, onClick: 
         IconBadge(Icons.Rounded.MonitorWeight, MaterialTheme.metrics.weight)
         Spacer(Modifier.height(12.dp))
         Text(
-            ui.weightKg?.let { stringResource(R.string.kilograms, it.short()) } ?: stringResource(R.string.no_value),
-            style = MaterialTheme.typography.headlineMedium,
+            ui.weightKg?.let { stringResource(R.string.kilograms, it.kilos()) } ?: stringResource(R.string.no_value),
+            style = MaterialTheme.typography.headlineMedium, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.headlineMedium.fontSize, 0.5.sp),
         )
         Caption(
             when (ui.weightDay) {

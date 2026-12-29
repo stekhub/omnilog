@@ -88,7 +88,7 @@ data class ProfileForm(
         private val KCAL = 800..8000
 
         fun of(p: ProfileEntity, weightKg: Double?) = ProfileForm(
-            height = p.heightCm.forInput(), weight = weightKg?.forInput().orEmpty(),
+            height = p.heightCm.forInput(), weight = weightKg?.forInput(2).orEmpty(),
             age = (LocalDate.now().year - p.birthYear).toString(), sex = p.sex, activity = p.activity, goal = p.goal,
             kcal = p.kcalGoal.toString(), protein = p.proteinGoal.toString(), carbs = p.carbsGoal.toString(),
             fat = p.fatGoal.toString(), steps = p.stepGoal.toString(),

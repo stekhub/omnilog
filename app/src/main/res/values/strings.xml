@@ -263,7 +263,7 @@
     <string name="api_key">API key</string>
     <string name="new_key">New API key</string>
     <string name="key_saved">Saved</string>
-    <string name="key_missing">Not set. Needed for photo estimates.</string>
+    <string name="key_missing">Not set. Needed for AI photo and AI text.</string>
     <string name="remove_key">Remove</string>
     <string name="food_search">Food search</string>
     <string name="usda_key">USDA API key</string>

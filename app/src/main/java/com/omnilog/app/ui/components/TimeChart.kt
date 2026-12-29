@@ -72,7 +72,8 @@ fun TimeChart(
 
     // Bars grow from zero. A line shows change, so it may start near the lowest value.
     val scale = if (style == ChartStyle.BARS) Scale.of(0.0, max(values.max(), goals.maxOrNull() ?: 0.0)) else Scale.of(values.min(), values.max())
-    val tickTexts = scale.ticks.map { it to measurer.measure(if (scale.max >= 10_000) it.compact() else it.short(), labelStyle) }
+    val decimals = if (scale.step < 0.1) 3 else 2 // enough for steps of 0.025 and 0.25
+    val tickTexts = scale.ticks.map { it to measurer.measure(if (scale.max >= 10_000) it.compact() else it.short(decimals), labelStyle) }
     val axisWidth = tickTexts.maxOf { it.second.size.width }
     val grow = animatedProgress(1f)
 

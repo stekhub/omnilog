@@ -66,7 +66,7 @@ import com.omnilog.app.ui.components.EmptyHint
 import com.omnilog.app.ui.components.IconBadge
 import com.omnilog.app.ui.components.TimeChart
 import com.omnilog.app.ui.components.grouped
-import com.omnilog.app.ui.components.short
+import com.omnilog.app.ui.components.kilos
 import com.omnilog.app.ui.theme.metrics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -211,8 +211,8 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
             item {
                 ChartCard(
                     stringResource(R.string.bodyweight), Icons.Rounded.MonitorWeight, colors.weight, weight, ChartStyle.LINE,
-                    { "${it.short()} kg" },
-                    { s -> stringResource(R.string.weight_change, (if (s.change > 0) "+" else "") + s.change.short()) },
+                    { "${it.kilos()} kg" },
+                    { s -> stringResource(R.string.weight_change, (if (s.change > 0) "+" else "") + s.change.kilos()) },
                     { s -> s.buckets.last { it.value != null }.value!! },
                 )
             }

@@ -24,7 +24,11 @@ fun Number.grouped(): String = NumberFormat.getIntegerInstance().format(toDouble
 fun Double.short(maxDecimals: Int = 1): String =
     NumberFormat.getNumberInstance().apply { maximumFractionDigits = maxDecimals }.format(this)
 
-/** Same, without grouping, for text fields. */
+/** Bodyweight, always with two decimals: 83.90 */
+fun Double.kilos(): String =
+    NumberFormat.getNumberInstance().apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(this)
+
+/** Same as [short], without grouping, for text fields. */
 fun Double.forInput(maxDecimals: Int = 1): String =
     NumberFormat.getNumberInstance().apply { maximumFractionDigits = maxDecimals; isGroupingUsed = false }.format(this)
 

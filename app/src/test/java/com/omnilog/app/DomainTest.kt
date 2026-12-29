@@ -12,6 +12,9 @@ import com.omnilog.app.domain.Targets
 import com.omnilog.app.domain.WeightGoal
 import com.omnilog.app.ui.onboarding.ProfileForm
 import com.omnilog.app.ui.components.Scale
+import com.omnilog.app.ui.components.forInput
+import com.omnilog.app.ui.components.kilos
+import com.omnilog.app.ui.components.toNumber
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +23,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 class CalorieCalculatorTest {
     @Test fun `bmr follows Mifflin-St Jeor`() {
@@ -84,6 +88,24 @@ class ProfileFormTest {
         assertFalse(valid.copy(trainingKcal = "").goalsValid)
         assertFalse(valid.copy(trainingKcal = "300").goalsValid)
         assertFalse(valid.copy(kcal = "").goalsValid)
+    }
+}
+
+class WeightFormatTest {
+    @Test fun `bodyweight keeps two decimals`() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals(listOf("82,55", "83,90", "120,00"), listOf(82.55, 83.9, 120.0).map { it.kilos() })
+            assertEquals(82.55, 82.55.forInput(2).toNumber()!!, 0.0)
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test fun `opening the goals does not round the saved weight`() {
+        val saved = ProfileForm(height = "180", weight = "80", age = "30", sex = Sex.MALE).run { withProposal(proposal()!!) }.toEntity()
+        assertEquals(82.55, ProfileForm.of(saved, 82.55).weightKg!!, 0.0)
     }
 }
 

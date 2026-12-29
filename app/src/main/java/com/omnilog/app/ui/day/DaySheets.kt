@@ -137,7 +137,7 @@ fun EntrySheet(entry: FoodEntryEntity, onDismiss: () -> Unit, onSave: (FoodEntry
 fun WeightSheet(
     initial: Double?, measuredToday: Boolean, onDismiss: () -> Unit, onSave: (Double) -> Unit, onDelete: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial?.forInput().orEmpty()) }
+    var text by remember { mutableStateOf(initial?.forInput(2).orEmpty()) }
     val value = text.toNumber()?.takeIf { it in 30.0..350.0 }
     FormSheet(stringResource(R.string.bodyweight), onDismiss) {
         NumberField(
