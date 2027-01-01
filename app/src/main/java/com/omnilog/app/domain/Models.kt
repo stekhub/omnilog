@@ -11,7 +11,7 @@ enum class ActivityLevel(val factor: Double) {
 
 enum class WeightGoal(val kcalFactor: Double) { LOSE(0.80), MAINTAIN(1.0), GAIN(1.10) }
 
-enum class FoodSource { OFF, USDA, CUSTOM }
+enum class FoodSource { OFF, USDA, CUSTOM, AI, BLS }
 
 enum class EntrySource { FOOD, MANUAL, AI }
 

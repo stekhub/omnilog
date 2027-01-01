@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -180,6 +181,16 @@ private fun CameraStage(photoFailed: Boolean, viewModel: AiMealViewModel, onClos
     }
 }
 
+@get:StringRes
+val AnalysisError.message: Int
+    get() = when (this) {
+        AnalysisError.INVALID_KEY -> R.string.ai_invalid_key
+        AnalysisError.RATE_LIMITED -> R.string.ai_rate_limited
+        AnalysisError.OFFLINE -> R.string.ai_offline
+        AnalysisError.DECLINED -> R.string.ai_declined
+        AnalysisError.FAILED -> R.string.ai_failed
+    }
+
 @Composable
 private fun InputStage(ui: AiUi, fromText: Boolean, viewModel: AiMealViewModel) {
     if (fromText) DescriptionField(ui, viewModel::setDetails)
@@ -199,14 +210,7 @@ private fun InputStage(ui: AiUi, fromText: Boolean, viewModel: AiMealViewModel) 
     }
     val problem = when {
         ui.noFood -> if (fromText) R.string.ai_no_food_text else R.string.ai_no_food
-        else -> when (ui.error) {
-            AnalysisError.INVALID_KEY -> R.string.ai_invalid_key
-            AnalysisError.RATE_LIMITED -> R.string.ai_rate_limited
-            AnalysisError.OFFLINE -> R.string.ai_offline
-            AnalysisError.DECLINED -> R.string.ai_declined
-            AnalysisError.FAILED -> R.string.ai_failed
-            null -> null
-        }
+        else -> ui.error?.message
     }
     problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     Button(viewModel::analyze, Modifier.fillMaxWidth().height(56.dp), enabled = ui.canAnalyze) {

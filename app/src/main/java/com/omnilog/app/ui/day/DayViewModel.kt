@@ -19,9 +19,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 import kotlin.time.Duration
 
@@ -35,7 +37,9 @@ data class DayUi(
     val total = entries.fold(Macros()) { sum, e -> sum + e.macros }
     /** A day counts as a training day as soon as a training is logged on it. */
     val trainingDay = workouts.isNotEmpty()
-    val targets = profile.targets(trainingDay)
+    /** Estimated energy of the day's trainings, null without an estimate. */
+    val burned = workouts.mapNotNull { it.entity.burnedKcal }.takeIf { it.isNotEmpty() }?.sum()
+    val targets = profile.targets(trainingDay, burned)
     val byMeal: Map<Meal, List<FoodEntryEntity>> = entries.groupBy { it.meal }
 }
 
@@ -73,6 +77,13 @@ class DayViewModel @Inject constructor(
     fun deleteWeight(day: LocalDate) = launch { profiles.deleteWeight(day) }
     fun startWorkout(planId: Long, day: LocalDate, onStarted: (Long) -> Unit) =
         launch { onStarted(trainings.start(planId, day)) }
+
+    fun copyTraining(id: Long, day: LocalDate, onStarted: (Long) -> Unit) = launch { onStarted(trainings.copy(id, day)) }
+
+    /** Null if there is no training to copy yet. */
+    fun latestTrainingDay(upTo: LocalDate) = trainings.latestTrainingDay(upTo).map { it?.let(LocalDate::ofEpochDay) }
+    fun trainingDays(month: YearMonth) = trainings.trainingDays(month.atDay(1), month.atEndOfMonth())
+    fun workoutsOf(day: LocalDate) = trainings.workoutsOf(day)
 
     private fun launch(block: suspend () -> Unit) { viewModelScope.launch { block() } }
 }

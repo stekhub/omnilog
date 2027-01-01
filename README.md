@@ -15,8 +15,9 @@ One Android app for food, calories, training, steps and bodyweight. Everything i
 ## What it does
 
 **Food**
-- Search generic foods (USDA FoodData Central) and packaged products (Open Food Facts), or scan a barcode.
-- Reuse recent foods and favorites, or enter food by hand and save it for next time.
+- Search about 7,100 basic foods and dishes in German or English, offline. They come from the German nutrient database (BLS).
+- Search packaged products (Open Food Facts) and more generic foods (USDA FoodData Central) online, or scan a barcode.
+- Reuse recent foods, AI estimates and favorites, or enter food by hand and save it for next time.
 - Let AI estimate a meal from a photo of the plate, a photo or screenshot of a nutrition label, or a description in your own words. You check and edit the result before it is saved.
 
 **Goals**
@@ -24,7 +25,9 @@ One Android app for food, calories, training, steps and bodyweight. Everything i
 - Has separate calorie goals for rest days and training days. A day counts as a training day once a training is logged on it.
 
 **Training**
-- Create training plans with your own exercises, then log sets, repetitions and weights.
+- Create training plans with your own exercises, then log sets, repetitions, weights and notes.
+- Start from a plan, or copy an earlier training that you pick in a calendar.
+- Let AI estimate the calories a training burned from its sets and notes. They are added to the rest day goal and replace the training day goal for that day, until you remove the estimate.
 
 **Steps and bodyweight**
 - Counts steps in the background with the phone's own step sensor.
@@ -50,15 +53,15 @@ Both keys are optional and are entered under **Options**. They are stored encryp
 
 | Key | Needed for | Where to get it |
 |---|---|---|
-| Claude API key | AI photo and AI text | [platform.claude.com](https://platform.claude.com). Usage is billed to your own account. |
+| Claude API key | AI estimates of meals and trainings | [platform.claude.com](https://platform.claude.com). Usage is billed to your own account. |
 | USDA API key | More generic food searches. Without it, the app uses a shared demo key with a low hourly limit. | [fdc.nal.usda.gov](https://fdc.nal.usda.gov/api-key-signup), free |
 
 ## Privacy
 
 The app has no server of its own. It goes online for the following:
 
-- **Food search and barcodes:** search text goes to USDA and Open Food Facts, barcodes to Open Food Facts. Product pictures come from there too.
-- **AI estimates:** the photo or text goes to the Claude API, only when you ask for an estimate. Omnilog does not keep the photo.
+- **Online food search and barcodes:** search text goes to USDA and Open Food Facts, barcodes to Open Food Facts. Product pictures come from there too.
+- **AI estimates:** the photo or text goes to the Claude API, only when you ask for an estimate. For a training these are its sets and notes and your sex, age, height and weight. Omnilog does not keep the photo.
 - **Barcode scanner:** codes are read on the phone. The scanner is Google's ML Kit, which [may send usage and performance statistics to Google](https://developers.google.com/ml-kit/terms).
 
 AI estimates and database values can be wrong. Omnilog is not medical advice.
@@ -79,6 +82,12 @@ On macOS and Linux, first remove the `trustStoreType=Windows-ROOT` line from `gr
 
 Every push to `main` runs the [build workflow](.github/workflows/build.yml): unit tests, lint, a signed APK and a new GitHub release. In a fork, add the secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` with your own signing key, using the key alias `omnilog`. To push without a release, put `[skip ci]` in the commit message.
 
+## Food data
+
+- **Basic foods:** Max Rubner-Institut (2025): [Bundeslebensmittelschlüssel (BLS)](https://blsdb.de), Version 4.0, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reduced to names, calories, protein, carbohydrates and fat with [tools/bls_foods.py](tools/bls_foods.py).
+- **Packaged products:** © [Open Food Facts](https://world.openfoodfacts.org) contributors, [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Generic foods:** U.S. Department of Agriculture, [FoodData Central](https://fdc.nal.usda.gov).
+
 ## Under the hood
 
 Kotlin, Jetpack Compose with Material 3, Room on SQLite, Hilt, Ktor, CameraX, ML Kit and the Anthropic Java SDK.
@@ -86,6 +95,7 @@ Kotlin, Jetpack Compose with Material 3, Room on SQLite, Hilt, Ktor, CameraX, ML
 ```
 app/src/main/
   assets/db/migration/   SQL migrations
+  assets/foods/          basic foods from the BLS
   java/com/omnilog/app/
     data/     database, food and AI services, step counter, settings, backup
     domain/   models and calorie calculation

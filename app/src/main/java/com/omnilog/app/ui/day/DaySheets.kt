@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -152,8 +156,16 @@ fun WeightSheet(
 }
 
 @Composable
-fun PlanSheet(plans: List<Plan>, onDismiss: () -> Unit, onPick: (Long) -> Unit, onCreate: () -> Unit) {
+fun PlanSheet(
+    plans: List<Plan>, onDismiss: () -> Unit, onPick: (Long) -> Unit, onCreate: () -> Unit, onCopy: (() -> Unit)?,
+) {
     FormSheet(stringResource(R.string.choose_plan), onDismiss) {
+        onCopy?.let {
+            FilledTonalButton(it, Modifier.fillMaxWidth().height(52.dp)) {
+                Icon(Icons.Rounded.CalendarMonth, null)
+                Text(stringResource(R.string.copy_previous_training), Modifier.padding(start = 10.dp))
+            }
+        }
         if (plans.isEmpty()) EmptyHint(stringResource(R.string.no_plans))
         plans.forEach { plan ->
             AppCard(Modifier.fillMaxWidth(), { onPick(plan.id) }, container = MaterialTheme.colorScheme.surfaceContainerHigh) {

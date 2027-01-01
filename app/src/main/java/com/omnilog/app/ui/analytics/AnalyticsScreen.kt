@@ -122,9 +122,8 @@ class AnalyticsViewModel @Inject constructor(
 
     val calories = _range.flatMapLatest { range ->
         load(range, Aggregate.AVERAGE, { a, b ->
-            combine(profiles.profile, trainings.gymDays(a, b)) { profile, gym ->
-                val training = gym.toSet()
-                profile?.let { { day: Long -> it.kcalGoal(day in training).toDouble() } }
+            combine(profiles.profile, trainings.trainingDays(a, b)) { profile, training ->
+                profile?.let { { day: Long -> it.kcalGoal(day in training, training[day]).toDouble() } }
             }
         }) { a, b -> foods.macrosPerDay(a, b).map { l -> l.associate { it.day to it.kcal } } }
     }.state()

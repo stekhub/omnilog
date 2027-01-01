@@ -20,6 +20,8 @@
     <string name="goal">Goal</string>
     <string name="goal_rest_day">Rest day goal</string>
     <string name="goal_training_day">Training goal</string>
+    <string name="goal_plus_burned">%1$s + %2$s burned</string>
+    <string name="burned_value">%1$s kcal burned</string>
     <string name="no_value">–</string>
     <string name="open_settings">Open settings</string>
     <string name="remove_item">Remove %1$s</string>
@@ -101,7 +103,7 @@
     <string name="calorie_goal">Calorie goal</string>
     <string name="rest_days">Rest days</string>
     <string name="training_days">Training days</string>
-    <string name="training_day_help">A day counts as a training day once you add a training to it.</string>
+    <string name="training_day_help">A day counts as a training day once you add a training to it. An AI estimate of the calories burned replaces this goal for that day.</string>
     <string name="training_day_carbs">Training days: %1$d g carbs, same protein and fat.</string>
     <string name="step_goal">Step goal</string>
     <string name="use_proposal">Use the suggested %1$d kcal for both</string>
@@ -114,7 +116,7 @@
     <string name="open_calendar">Open calendar</string>
     <string name="ai_photo">AI photo</string>
     <string name="ai_text">AI text</string>
-    <string name="ai_estimates">AI photo and text</string>
+    <string name="ai_estimates">AI estimates</string>
     <string name="nothing_logged">Nothing logged</string>
     <string name="added_to">Added to %1$s</string>
     <string name="add_to">Add to %1$s</string>
@@ -130,6 +132,9 @@
     <string name="no_training">No training</string>
     <string name="add_training">Add training</string>
     <string name="choose_plan">Choose a plan</string>
+    <string name="copy_previous_training">Copy a previous training</string>
+    <string name="copy_training">Copy a training</string>
+    <string name="copy_this_training">Copy this training</string>
     <string name="no_sets_yet">No sets yet</string>
 
     <!-- Calendar -->
@@ -165,6 +170,9 @@
     <string name="barcode_failed">The product database can’t be reached. Try again.</string>
     <string name="source_generic">Generic food</string>
     <string name="source_custom">Your food</string>
+    <string name="source_ai">AI estimate</string>
+    <string name="source_basic">Basic food</string>
+    <string name="basic_foods">Basic foods</string>
     <string name="servings">%1$d× serving (%2$s g)</string>
     <string name="add_favorite">Add to favorites</string>
     <string name="remove_favorite">Remove from favorites</string>
@@ -194,7 +202,7 @@
     <string name="ai_invalid_key">The Claude API didn’t accept your key. Check it in Options.</string>
     <string name="ai_rate_limited">Too many requests or no credit left. Wait a moment, or check your Claude account.</string>
     <string name="ai_offline">The Claude API can’t be reached. Check your connection.</string>
-    <string name="ai_declined">Claude declined this request. Try another photo or change your text.</string>
+    <string name="ai_declined">Claude declined this request. Try another photo or change the text.</string>
     <string name="ai_failed">That didn’t work. Try again.</string>
     <string name="confidence_high">High confidence.</string>
     <string name="confidence_medium">Medium confidence.</string>
@@ -227,6 +235,17 @@
     <string name="reps_of_set">Repetitions of set %1$d</string>
     <string name="weight_of_set">Weight of set %1$d</string>
     <string name="delete_set">Delete set %1$d</string>
+    <string name="training_notes">Notes (optional)</string>
+    <string name="training_notes_hint">For example: 75 minutes with short breaks, then 20 minutes of easy cycling</string>
+    <string name="burned_title">Calories burned</string>
+    <string name="burned_text">AI estimates this from your sets and notes. It is added to your rest day goal and replaces the training day goal for this day.</string>
+    <string name="burned_estimate">Estimate calories burned</string>
+    <string name="burned_again">Estimate again</string>
+    <string name="burned_remove">Remove</string>
+    <string name="burned_goal">Goal for this day: %1$s + %2$s = %3$s kcal</string>
+    <string name="burned_none">No exercise found. Add sets or describe your training in the notes.</string>
+    <string name="burned_privacy">Your sets and notes, and your sex, age, height and weight are sent to the Claude API.</string>
+    <string name="burned_needs_key">AI estimates need your Claude API key.</string>
     <string name="delete_training">Delete training</string>
     <string name="delete_training_question">Delete this training?</string>
     <string name="delete_training_text">All its sets are deleted too.</string>
@@ -263,9 +282,13 @@
     <string name="api_key">API key</string>
     <string name="new_key">New API key</string>
     <string name="key_saved">Saved</string>
-    <string name="key_missing">Not set. Needed for AI photo and AI text.</string>
+    <string name="key_missing">Not set. Needed for AI estimates.</string>
     <string name="remove_key">Remove</string>
     <string name="food_search">Food search</string>
+    <string name="bls">Basic foods: BLS 4.0</string>
+    <string name="bls_text">Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0. Licence CC BY 4.0, reduced to names, calories and macros.</string>
+    <string name="off">Packaged products: Open Food Facts</string>
+    <string name="off_text">© Open Food Facts contributors, Open Database License</string>
     <string name="usda_key">USDA API key</string>
     <string name="usda_key_missing">Using the shared demo key, limited to a few searches per hour</string>
     <string name="usda_key_help">Get a free key at fdc.nal.usda.gov/api-key-signup. It is stored encrypted on this phone.</string>

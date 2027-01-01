@@ -11,6 +11,8 @@ import com.omnilog.app.domain.FoodSource
 import kotlinx.coroutines.flow.Flow
 
 data class DayMacros(val day: Long, val kcal: Double, val protein: Double, val carbs: Double, val fat: Double)
+/** A day with training. [burned] is the sum of its estimates, null if it has none. */
+data class TrainingDay(val day: Long, val burned: Int?)
 data class DayValue(val day: Long, val value: Double)
 data class SetRow(
     val id: Long, val workoutId: Long, val exerciseId: Long, val exerciseName: String,
@@ -143,8 +145,13 @@ interface TrainingDao {
         WHERE s.workout_id = :workoutId ORDER BY s.position, s.id""")
     fun setsOfWorkout(workoutId: Long): Flow<List<SetRow>>
 
+    @Query("SELECT * FROM workout WHERE id = :id") suspend fun workoutById(id: Long): WorkoutEntity?
+
     @Insert suspend fun insertWorkout(workout: WorkoutEntity): Long
     @Query("DELETE FROM workout WHERE id = :id") suspend fun deleteWorkout(id: Long)
+    @Query("UPDATE workout SET note = :note WHERE id = :id") suspend fun updateNote(id: Long, note: String)
+    @Query("UPDATE workout SET burned_kcal = :kcal, burned_note = :note WHERE id = :id")
+    suspend fun updateBurned(id: Long, kcal: Int?, note: String)
 
     @Insert suspend fun insertSets(sets: List<WorkoutSetEntity>)
     @Query("UPDATE workout_set SET reps = :reps, weight_kg = :weightKg WHERE id = :id")
@@ -170,8 +177,25 @@ interface TrainingDao {
         return workoutId
     }
 
+    @Query("SELECT * FROM workout_set WHERE workout_id = :workoutId ORDER BY position, id")
+    suspend fun rawSets(workoutId: Long): List<WorkoutSetEntity>
+
+    /** Copies sets and notes, but not the estimate of calories burned, which belongs to the original. */
+    @Transaction
+    suspend fun copyWorkout(id: Long, day: Long, now: Long): Long {
+        val source = checkNotNull(workoutById(id)) { "Workout $id does not exist" }
+        val copy = insertWorkout(source.copy(id = 0, day = day, createdAt = now, burnedKcal = null, burnedNote = ""))
+        insertSets(rawSets(id).map { it.copy(id = 0, workoutId = copy) })
+        return copy
+    }
+
+    /** The latest day with training up to [day], or the latest of all if there is none before it. */
+    @Query("SELECT COALESCE((SELECT MAX(day) FROM workout WHERE day <= :day), (SELECT MAX(day) FROM workout))")
+    fun latestTrainingDay(day: Long): Flow<Long?>
+
     // Statistics
-    @Query("SELECT DISTINCT day FROM workout WHERE day BETWEEN :from AND :to") fun gymDays(from: Long, to: Long): Flow<List<Long>>
+    @Query("SELECT day, SUM(burned_kcal) AS burned FROM workout WHERE day BETWEEN :from AND :to GROUP BY day")
+    fun trainingDays(from: Long, to: Long): Flow<List<TrainingDay>>
 
     @Query("""SELECT w.day AS day, SUM(s.reps * s.weight_kg) AS value FROM workout_set s JOIN workout w ON w.id = s.workout_id
         WHERE w.day BETWEEN :from AND :to AND (:planId IS NULL OR w.plan_id = :planId)

@@ -79,11 +79,11 @@ import java.time.temporal.WeekFields
 import javax.inject.Inject
 
 data class MonthUi(
-    val kcal: Map<Long, Double> = emptyMap(), val steps: Map<Long, Double> = emptyMap(), val gym: Set<Long> = emptySet(),
+    val kcal: Map<Long, Double> = emptyMap(), val steps: Map<Long, Double> = emptyMap(), val gym: Map<Long, Int?> = emptyMap(),
     val profile: ProfileEntity? = null,
 ) {
     val stepGoal get() = profile?.stepGoal
-    fun kcalGoal(day: Long) = profile?.kcalGoal(trainingDay = day in gym)
+    fun kcalGoal(day: Long) = profile?.kcalGoal(trainingDay = day in gym, burned = gym[day])
 }
 
 @HiltViewModel
@@ -97,11 +97,10 @@ class CalendarViewModel @Inject constructor(
         val from = month.atDay(1)
         val to = month.atEndOfMonth()
         combine(
-            foods.macrosPerDay(from, to), steps.stepsPerDay(from, to), trainings.gymDays(from, to), profiles.profile,
+            foods.macrosPerDay(from, to), steps.stepsPerDay(from, to), trainings.trainingDays(from, to), profiles.profile,
         ) { food, steps, gym, profile ->
             MonthUi(
-                food.associate { it.day to it.kcal }, steps.associate { it.day to it.value }, gym.toSet(),
-                profile,
+                food.associate { it.day to it.kcal }, steps.associate { it.day to it.value }, gym, profile,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUi())
     }
@@ -140,7 +139,7 @@ fun CalendarScreen(onOpenDay: (LocalDate) -> Unit, viewModel: CalendarViewModel 
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp),
                 Arrangement.spacedBy(16.dp),
             ) {
-                MonthGrid(month, today, ui, onOpenDay)
+                MonthGrid(month) { date, modifier -> DayCell(date, today, ui, modifier, onOpenDay) }
                 Legend()
                 MonthSummary(ui)
             }
@@ -148,8 +147,9 @@ fun CalendarScreen(onOpenDay: (LocalDate) -> Unit, viewModel: CalendarViewModel 
     }
 }
 
+/** Weekday names and one [cell] per day, in the week layout of the phone's region. */
 @Composable
-private fun MonthGrid(month: YearMonth, today: LocalDate, ui: MonthUi, onOpenDay: (LocalDate) -> Unit) {
+fun MonthGrid(month: YearMonth, cell: @Composable (LocalDate, Modifier) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val firstDayOfWeek = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
     val weekdays = remember(firstDayOfWeek) { (0L..6L).map { firstDayOfWeek.plus(it) } }
@@ -169,7 +169,7 @@ private fun MonthGrid(month: YearMonth, today: LocalDate, ui: MonthUi, onOpenDay
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (i in 0..6) {
                     val date = week.getOrNull(i)
-                    if (date == null) Box(Modifier.weight(1f)) else DayCell(date, today, ui, Modifier.weight(1f), onOpenDay)
+                    if (date == null) Box(Modifier.weight(1f)) else cell(date, Modifier.weight(1f))
                 }
             }
         }

@@ -86,6 +86,7 @@ import com.omnilog.app.ui.components.BarcodeCamera
 import com.omnilog.app.ui.components.EmptyHint
 import com.omnilog.app.ui.components.MacroSummary
 import com.omnilog.app.ui.components.NumberField
+import com.omnilog.app.ui.components.SectionTitle
 import com.omnilog.app.ui.components.forInput
 import com.omnilog.app.ui.components.grouped
 import com.omnilog.app.ui.components.label
@@ -113,6 +114,7 @@ fun AddFoodScreen(
     val search by viewModel.search.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val basics by viewModel.basics.collectAsStateWithLifecycle()
     val picked by viewModel.picked.collectAsStateWithLifecycle()
     val scanProblem by viewModel.scanProblem.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -217,7 +219,9 @@ fun AddFoodScreen(
                             }
                         }
                         val list = if (showFavorites) favorites else recent
-                        if (list.isEmpty()) item {
+                        val known = list.mapTo(HashSet()) { it.key }
+                        val others = basics.filter { it.key !in known }
+                        if (list.isEmpty() && others.isEmpty()) item {
                             EmptyHint(
                                 stringResource(
                                     when {
@@ -229,6 +233,10 @@ fun AddFoodScreen(
                             )
                         }
                         items(list, key = { it.key }) { FoodRow(it) { viewModel.pick(it) } }
+                        if (others.isNotEmpty()) {
+                            item { SectionTitle(stringResource(R.string.basic_foods), Modifier.padding(start = 12.dp, bottom = 4.dp)) }
+                            items(others, key = { it.key }) { FoodRow(it) { viewModel.pick(it) } }
+                        }
                     }
                 }
             }
@@ -293,6 +301,8 @@ private fun FoodRow(food: FoodItem, onClick: () -> Unit) {
             val source = when (food.source) {
                 FoodSource.USDA -> stringResource(R.string.source_generic)
                 FoodSource.CUSTOM -> stringResource(R.string.source_custom)
+                FoodSource.AI -> stringResource(R.string.source_ai)
+                FoodSource.BLS -> stringResource(R.string.source_basic)
                 FoodSource.OFF -> food.brand
             }
             source?.let {

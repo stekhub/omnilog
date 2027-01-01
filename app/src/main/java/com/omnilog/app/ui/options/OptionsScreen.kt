@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -136,6 +137,9 @@ fun OptionsScreen(onOpenGoals: () -> Unit, onOpenPlans: () -> Unit, viewModel: O
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it != null) { restoreFrom = it; dialog = Dialog.RESTORE }
     }
+    val uriHandler = LocalUriHandler.current
+    // Without a browser there is nothing to open, and the text already names the source and licence.
+    fun open(url: String) { runCatching { uriHandler.openUri(url) } }
     val messageText = message?.let { stringResource(it) }
     LaunchedEffect(messageText) {
         if (messageText != null) { snackbar.showSnackbar(messageText); viewModel.messageShown() }
@@ -173,6 +177,10 @@ fun OptionsScreen(onOpenGoals: () -> Unit, onOpenPlans: () -> Unit, viewModel: O
                     Icons.Rounded.Restaurant, colors.carbs, R.string.usda_key,
                     stringResource(if (hasUsdaKey) R.string.key_saved else R.string.usda_key_missing),
                 ) { dialog = Dialog.USDA_KEY }
+                OptionRow(null, colors.carbs, R.string.bls, stringResource(R.string.bls_text)) { open("https://blsdb.de/download") }
+                OptionRow(null, colors.carbs, R.string.off, stringResource(R.string.off_text)) {
+                    open("https://world.openfoodfacts.org/terms-of-use")
+                }
             }
             SectionTitle(stringResource(R.string.steps))
             Group {

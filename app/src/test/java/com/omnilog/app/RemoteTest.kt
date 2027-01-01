@@ -3,10 +3,15 @@ package com.omnilog.app
 import com.omnilog.app.data.remote.AnalysisError
 import com.omnilog.app.data.remote.AnalysisException
 import com.omnilog.app.data.remote.MealEstimate
+import com.omnilog.app.data.remote.ClaudeApi
 import com.omnilog.app.data.remote.MealAnalyzer
 import com.omnilog.app.data.remote.OpenFoodFactsApi
 import com.omnilog.app.data.remote.UsdaApi
+import com.omnilog.app.data.repo.NewEntry
+import com.omnilog.app.data.repo.toEstimatedFood
 import com.omnilog.app.data.settings.ClaudeModel
+import com.omnilog.app.domain.EntrySource
+import com.omnilog.app.domain.Macros
 import com.omnilog.app.ui.ai.AiUi
 import com.omnilog.app.ui.ai.toItems
 import com.omnilog.app.ui.components.toNumber
@@ -34,6 +39,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class FoodApiTest {
     private var requested = ""
@@ -66,6 +72,23 @@ class FoodApiTest {
         assertEquals("Ferrero", api.byBarcode("301")!!.brand)
         assertTrue(requested, requested.startsWith("https://world.openfoodfacts.org/api/v2/product/301?fields="))
         assertNull(OpenFoodFactsApi(client("""{"status":0}""", HttpStatusCode.NotFound)).byBarcode("000"))
+    }
+
+    @Test fun `product names use the phone language and fall back to German`() = runTest {
+        val goldbears = """{"product":{"code":"1","product_name":"Orsetti D'Oro","product_name_de":"Goldbären","nutriments":{"energy-kcal_100g":343}}}"""
+        val onlyGerman = """{"product":{"code":"2","product_name":null,"product_name_en":"","product_name_de":"Ketchup","nutriments":{"energy-kcal_100g":77.7}}}"""
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("Goldbären", OpenFoodFactsApi(client(goldbears)).byBarcode("1")!!.name)
+            Locale.setDefault(Locale.US)
+            assertEquals("Orsetti D'Oro", OpenFoodFactsApi(client(goldbears)).byBarcode("1")!!.name)
+            assertEquals("Ketchup", OpenFoodFactsApi(client(onlyGerman)).byBarcode("2")!!.name)
+            OpenFoodFactsApi(client("""{"hits":[]}""")).search("käse")
+            assertTrue(requested, requested.contains("langs=en%2Cde") && requested.contains("product_name_de"))
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test fun `usda falls back to other energy values`() = runTest {
@@ -105,7 +128,7 @@ class MealAnalyzerTest {
         server.enqueue(MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").addHeader("x-should-retry", "false").body(body).build())
 
     private suspend fun analyze(model: ClaudeModel = ClaudeModel.OPUS, details: String = "200 g rice", eaten: Double? = null, photo: ByteArray? = this.photo) =
-        MealAnalyzer(server.url("/").toString().trimEnd('/')).analyze("test-key", model, photo, details, eaten)
+        MealAnalyzer(ClaudeApi(server.url("/").toString().trimEnd('/'))).analyze("test-key", model, photo, details, eaten)
 
     private suspend fun assertFails(expected: AnalysisError) {
         try {
@@ -181,6 +204,22 @@ class MealAnalyzerTest {
         assertFails(AnalysisError.INVALID_KEY)
         reply(429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}""")
         assertFails(AnalysisError.RATE_LIMITED)
+    }
+}
+
+class EstimatedFoodTest {
+    private val macros = Macros(300.0, 15.0, 30.0, 12.0)
+
+    @Test fun `an estimate is kept per 100 g under its name`() {
+        val food = NewEntry(" Ärger-Döner ", 300.0, macros, EntrySource.AI).toEstimatedFood()!!
+        assertEquals("AI:ärger-döner", food.key)
+        assertEquals("Ärger-Döner", food.name)
+        assertEquals(Macros(100.0, 5.0, 10.0, 4.0), food.per100g)
+    }
+
+    @Test fun `an estimate without an amount is not kept`() {
+        assertNull(NewEntry("Soup", null, macros, EntrySource.AI).toEstimatedFood())
+        assertNull(NewEntry("Soup", 0.0, macros, EntrySource.AI).toEstimatedFood())
     }
 }
 

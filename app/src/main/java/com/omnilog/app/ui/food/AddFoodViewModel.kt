@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -49,7 +50,11 @@ class AddFoodViewModel @Inject constructor(private val foods: FoodRepository) : 
     @OptIn(ExperimentalCoroutinesApi::class)
     val favorites = _query.flatMapLatest(foods::favorites).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Typing filters the local list only. The food databases ask apps not to search on every key press. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val basics = _query.mapLatest { if (it.trim().length < 2) emptyList() else foods.basicFoods(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Typing filters the foods on the phone only. The food databases ask apps not to search on every key press. */
     fun setQuery(text: String) {
         _query.value = text
         job?.cancel()

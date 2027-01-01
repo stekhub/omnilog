@@ -8,7 +8,9 @@ import com.omnilog.app.data.db.MigratingDriver
 import com.omnilog.app.data.db.OmnilogDatabase
 import com.omnilog.app.data.db.SqlMigration
 import com.omnilog.app.data.db.SqlMigrator
+import com.omnilog.app.data.remote.ClaudeApi
 import com.omnilog.app.data.remote.MealAnalyzer
+import com.omnilog.app.data.remote.TrainingAnalyzer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -57,5 +59,7 @@ object AppModule {
         install(UserAgent) { agent = "Omnilog/1.0 (Android)" }
     }
 
-    @Provides @Singleton fun mealAnalyzer() = MealAnalyzer()
+    @Provides @Singleton fun claudeApi() = ClaudeApi()
+    @Provides fun mealAnalyzer(api: ClaudeApi) = MealAnalyzer(api)
+    @Provides fun trainingAnalyzer(api: ClaudeApi) = TrainingAnalyzer(api)
 }

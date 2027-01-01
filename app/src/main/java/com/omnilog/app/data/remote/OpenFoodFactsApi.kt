@@ -11,13 +11,14 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.url
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.appendPathSegments
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import java.util.Locale
 import javax.inject.Inject
 
 /** Open Food Facts: packaged products, free, no key. Data is community maintained, so every field may be missing. */
@@ -26,9 +27,10 @@ class OpenFoodFactsApi @Inject constructor(private val http: HttpClient) {
     suspend fun search(query: String): List<FoodItem> =
         http.get("https://search.openfoodfacts.org/search") {
             parameter("q", query)
+            parameter("langs", languages().joinToString(","))
             parameter("page_size", 30)
-            parameter("fields", FIELDS)
-        }.body<SearchResponse>().hits.mapNotNull { it.toFood() }
+            parameter("fields", fields())
+        }.body<SearchResponse>().hits.mapNotNull { Product(it).toFood() }
 
     /** Null if the product is unknown or has no nutrition facts. */
     suspend fun byBarcode(barcode: String): FoodItem? {
@@ -36,45 +38,45 @@ class OpenFoodFactsApi @Inject constructor(private val http: HttpClient) {
             http.get {
                 url("https://world.openfoodfacts.org/api/v2/product/")
                 url { appendPathSegments(barcode) }
-                parameter("fields", FIELDS)
+                parameter("fields", fields())
             }
         } catch (e: ClientRequestException) {
             if (e.response.status == HttpStatusCode.NotFound) return null
             throw e
         }
-        return response.body<ProductResponse>().product?.toFood()
+        return response.body<ProductResponse>().product?.let { Product(it).toFood() }
     }
 
-    @Serializable private data class SearchResponse(val hits: List<Product> = emptyList())
-    @Serializable private data class ProductResponse(val product: Product? = null)
+    @Serializable private data class SearchResponse(val hits: List<JsonObject> = emptyList())
+    @Serializable private data class ProductResponse(val product: JsonObject? = null)
 
-    @Serializable
-    private data class Product(
-        val code: String? = null,
-        @SerialName("product_name") val name: String? = null,
-        val brands: JsonElement? = null, // An array in the search API, a string in the product API.
-        val nutriments: Map<String, JsonElement> = emptyMap(),
-        @SerialName("serving_quantity") val servingQuantity: JsonElement? = null, // Number or string.
-        @SerialName("image_front_small_url") val image: String? = null,
-    ) {
+    private class Product(private val json: JsonObject) {
+        private val nutriments = json["nutriments"] as? JsonObject
+
         fun toFood(): FoodItem? {
-            val code = code?.takeIf { it.isNotBlank() } ?: return null
-            val name = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val code = text("code") ?: return null
+            val name = name() ?: return null
             val kcal = number("energy-kcal_100g") ?: number("energy-kj_100g")?.div(4.184) ?: return null
             return FoodItem(
                 source = FoodSource.OFF, externalId = code, name = name, brand = brand(),
                 per100g = Macros(
                     kcal, number("proteins_100g") ?: 0.0, number("carbohydrates_100g") ?: 0.0, number("fat_100g") ?: 0.0,
                 ),
-                servingG = servingQuantity.asNumber()?.takeIf { it > 0 },
-                imageUrl = image,
+                servingG = json["serving_quantity"].asNumber()?.takeIf { it > 0 },
+                imageUrl = text("image_front_small_url"),
             )
         }
 
-        private fun number(key: String) = nutriments[key].asNumber()?.takeIf { it >= 0 }
+        /** In the phone's language if there is one. Some products only have a name in one language. */
+        private fun name(): String? = text("product_name_${phoneLanguage()}") ?: text("product_name")
+            ?: languages().firstNotNullOfOrNull { text("product_name_$it") }
+
+        private fun text(key: String) = (json[key] as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
+        private fun number(key: String) = nutriments?.get(key).asNumber()?.takeIf { it >= 0 }
 
         private fun brand(): String? {
-            val raw = when (brands) {
+            // An array in the search API, a string in the product API.
+            val raw = when (val brands = json["brands"]) {
                 is JsonArray -> (brands.firstOrNull() as? JsonPrimitive)?.contentOrNull
                 is JsonPrimitive -> brands.contentOrNull?.substringBefore(',')
                 else -> null
@@ -88,7 +90,11 @@ class OpenFoodFactsApi @Inject constructor(private val http: HttpClient) {
     }
 
     private companion object {
-        const val FIELDS = "code,product_name,brands,nutriments,serving_quantity,image_front_small_url"
+        fun phoneLanguage(): String = Locale.getDefault().language
+        /** German is always included, so German products are found with the phone set to another language too. */
+        fun languages() = listOf(phoneLanguage(), "de", "en").distinct()
+        fun fields() = "code,product_name,${languages().joinToString(",") { "product_name_$it" }},brands,nutriments," +
+            "serving_quantity,image_front_small_url"
         fun JsonElement?.asNumber(): Double? =
             (this as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }
     }

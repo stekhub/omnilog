@@ -16,6 +16,7 @@ import com.omnilog.app.data.db.WorkoutSetEntity
 import com.omnilog.app.data.settings.SecretCipher
 import com.omnilog.app.di.AppModule
 import com.omnilog.app.domain.EntrySource
+import com.omnilog.app.domain.FoodSource
 import com.omnilog.app.domain.Meal
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -54,12 +55,37 @@ class DatabaseTest {
         BundledSQLiteDriver().open(context.getDatabasePath(DB).path).use { old ->
             SqlMigrator(SqlMigration.fromAssets(context.assets).filter { it.version == 1 }).migrate(old)
             old.execSQL("INSERT INTO profile VALUES (1, 180, 1996, 'MALE', 'LIGHT', 'MAINTAIN', 2100, 150, 220, 65, 9000)")
+            old.execSQL("INSERT INTO workout (day, plan_name, created_at) VALUES (5, 'Push', 0)")
         }
         db = AppModule.openDatabase(context, DB)
         val profile = db.profileDao().observe().first()!!
         assertEquals(listOf(2100, 2100, 9000), listOf(profile.kcalGoal, profile.trainingKcalGoal, profile.stepGoal))
+        val workout = db.trainingDao().workouts(5).first().single()
+        assertEquals(listOf("Push", "", null), listOf(workout.planName, workout.note, workout.burnedKcal))
         db.profileDao().save(profile.copy(trainingKcalGoal = 2500))
         assertEquals(2500, db.profileDao().observe().first()!!.kcalGoal(trainingDay = true))
+    }
+
+    @Test fun updatingAddsEarlierAiFoodToTheHistory() = runTest {
+        db.close()
+        context.deleteDatabase(DB)
+        BundledSQLiteDriver().open(context.getDatabasePath(DB).path).use { old ->
+            SqlMigrator(SqlMigration.fromAssets(context.assets).filter { it.version <= 2 }).migrate(old)
+            fun entry(source: String, name: String, amount: Int?, kcal: Int, at: Int) = old.execSQL(
+                "INSERT INTO food_entry (day, meal, source, name, amount_g, kcal, protein_g, carbs_g, fat_g, created_at) " +
+                    "VALUES (1, 'LUNCH', '$source', '$name', $amount, $kcal, 10, 20, 5, $at)",
+            )
+            entry("AI", "Döner", 400, 800, 1)
+            entry("AI", "DÖNER ", 200, 500, 3)
+            entry("AI", "Döner", 100, 100, 2)
+            entry("AI", "Soup", null, 90, 4)
+            entry("MANUAL", "Cake", 100, 350, 5)
+        }
+        db = AppModule.openDatabase(context, DB)
+        val food = db.foodDao().recent("").first().single()
+        assertEquals(listOf("DÖNER", "döner", FoodSource.AI), listOf(food.name, food.externalId, food.source))
+        assertEquals(listOf(250.0, 5.0, 10.0, 2.5, 200.0), listOf(food.kcal, food.protein, food.carbs, food.fat, food.lastAmountG))
+        assertEquals(listOf(food.id, food.id, food.id, null, null), db.foodDao().entries(1).first().sortedBy { it.id }.map { it.foodId })
     }
 
     @Test fun newTrainingStartsWithThePreviousSets() = runTest {
@@ -82,6 +108,58 @@ class DatabaseTest {
         assertEquals(8 * 80.0 + 6 * 82.5, dao.volumePerDay(10, 10, null, null).first().single().value, 0.001)
         assertEquals(3, dao.volumePerDay(0, 99, push, bench).first().size)
         assertTrue(dao.volumePerDay(0, 99, push + 1, null).first().isEmpty())
+    }
+
+    @Test fun notesAndBurnedCaloriesAreKeptPerTrainingAndSummedPerDay() = runTest {
+        val dao = db.trainingDao()
+        val plan = dao.savePlan(null, "Legs", listOf("Squat"), 0)
+        val first = dao.startWorkout(plan, 1, 0)
+        val second = dao.startWorkout(plan, 1, 1)
+        dao.startWorkout(plan, 2, 2)
+        assertEquals(mapOf(1L to null, 2L to null), dao.trainingDays(0, 9).first().associate { it.day to it.burned })
+
+        dao.updateNote(first, "20 min cycling")
+        dao.updateBurned(first, 300, "Assumed 60 minutes.")
+        dao.updateBurned(second, 50, "")
+        assertEquals(mapOf(1L to 350, 2L to null), dao.trainingDays(0, 9).first().associate { it.day to it.burned })
+        val saved = dao.workout(first).first()!!
+        assertEquals(listOf("20 min cycling", 300, "Assumed 60 minutes."), listOf(saved.note, saved.burnedKcal, saved.burnedNote))
+
+        dao.updateBurned(first, null, "")
+        dao.updateBurned(second, null, "")
+        assertNull(dao.trainingDays(1, 1).first().single().burned)
+        assertEquals("20 min cycling", dao.workout(first).first()!!.note)
+        // The next training starts without them.
+        assertEquals("", dao.workout(dao.startWorkout(plan, 3, 3)).first()!!.note)
+    }
+
+    @Test fun aCopiedTrainingHasTheSameSetsAndNotesButNoEstimate() = runTest {
+        val dao = db.trainingDao()
+        assertNull(dao.latestTrainingDay(5).first())
+        val plan = dao.savePlan(null, "Push", listOf("Bench press", "Dips"), 0)
+        val old = dao.startWorkout(plan, 3, 0)
+        val (bench, dips) = dao.exercisesOf(plan).map { it.exerciseId }
+        dao.insertSets(
+            listOf(Triple(dips, 12, 0.0), Triple(bench, 8, 61.25), Triple(bench, 6, 65.0))
+                .mapIndexed { i, (e, r, w) -> WorkoutSetEntity(workoutId = old, exerciseId = e, position = i, reps = r, weightKg = w) },
+        )
+        dao.updateNote(old, "Short breaks")
+        dao.updateBurned(old, 300, "x")
+        // A newer training of the same plan must not get in the way.
+        val newer = dao.startWorkout(plan, 8, 1)
+        dao.setsOfWorkout(newer).first().forEach { dao.updateSet(it.id, 1, 1.0) }
+
+        val copy = dao.copyWorkout(old, 10, 2)
+        fun rows(sets: List<com.omnilog.app.data.db.SetRow>) = sets.map { listOf(it.exerciseId, it.position, it.reps, it.weightKg) }
+        assertEquals(rows(dao.setsOfWorkout(old).first()), rows(dao.setsOfWorkout(copy).first()))
+        val saved = dao.workout(copy).first()!!
+        assertEquals(listOf(10L, plan, "Push", "Short breaks", null, ""), listOf(saved.day, saved.planId, saved.planName, saved.note, saved.burnedKcal, saved.burnedNote))
+
+        // Changing the copy leaves the original alone.
+        dao.updateSet(dao.setsOfWorkout(copy).first()[0].id, 99, 5.0)
+        assertEquals(12, dao.setsOfWorkout(old).first()[0].reps)
+        assertEquals(300, dao.workout(old).first()!!.burnedKcal)
+        assertEquals(listOf(8L, 3L, 10L), listOf(9L, 7L, 1L).map { dao.latestTrainingDay(it).first() })
     }
 
     @Test fun deletingAPlanKeepsItsTrainings() = runTest {

@@ -6,6 +6,7 @@ import com.omnilog.app.data.db.WorkoutEntity
 import com.omnilog.app.data.db.WorkoutSetEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,6 +54,9 @@ class TrainingRepository @Inject constructor(private val dao: TrainingDao) {
 
     /** Creates a training that starts with the sets of the previous one. */
     suspend fun start(planId: Long, day: LocalDate) = dao.startWorkout(planId, day.toEpochDay(), System.currentTimeMillis())
+    /** Creates a training on [day] with the sets and notes of an earlier one. */
+    suspend fun copy(id: Long, day: LocalDate) = dao.copyWorkout(id, day.toEpochDay(), System.currentTimeMillis())
+    fun latestTrainingDay(upTo: LocalDate) = dao.latestTrainingDay(upTo.toEpochDay())
     suspend fun deleteWorkout(id: Long) = dao.deleteWorkout(id)
 
     suspend fun addSet(workoutId: Long, exerciseId: Long, reps: Int, weightKg: Double) = dao.insertSets(
@@ -66,7 +70,13 @@ class TrainingRepository @Inject constructor(private val dao: TrainingDao) {
     suspend fun updateSet(id: Long, reps: Int, weightKg: Double) = dao.updateSet(id, reps, weightKg)
     suspend fun deleteSet(id: Long) = dao.deleteSet(id)
 
-    fun gymDays(from: LocalDate, to: LocalDate) = dao.gymDays(from.toEpochDay(), to.toEpochDay())
+    suspend fun updateNote(id: Long, note: String) = dao.updateNote(id, note)
+    suspend fun setBurned(id: Long, kcal: Int, note: String) = dao.updateBurned(id, kcal, note)
+    suspend fun removeBurned(id: Long) = dao.updateBurned(id, null, "")
+
+    /** Days with training. The value is the estimated energy burned, null without an estimate. */
+    fun trainingDays(from: LocalDate, to: LocalDate): Flow<Map<Long, Int?>> =
+        dao.trainingDays(from.toEpochDay(), to.toEpochDay()).map { days -> days.associate { it.day to it.burned } }
     fun volumePerDay(from: LocalDate, to: LocalDate, planId: Long?, exerciseId: Long?) =
         dao.volumePerDay(from.toEpochDay(), to.toEpochDay(), planId, exerciseId)
 }

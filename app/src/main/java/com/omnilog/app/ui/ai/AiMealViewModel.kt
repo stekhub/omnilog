@@ -170,7 +170,7 @@ class AiMealViewModel @Inject constructor(
         val items = _ui.value.takeIf { it.canSave }?.items ?: return
         _ui.update { it.copy(saving = true) }
         viewModelScope.launch {
-            foods.addEntries(
+            foods.addEstimate(
                 day, meal,
                 items.map { NewEntry(it.form.name.trim(), it.form.amount.toNumber()?.takeIf { g -> g > 0 }, it.form.macros(), EntrySource.AI) },
             )

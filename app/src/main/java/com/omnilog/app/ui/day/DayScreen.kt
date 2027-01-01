@@ -109,6 +109,7 @@ private sealed interface Sheet {
     data class Entry(val entry: FoodEntryEntity) : Sheet
     data object Weight : Sheet
     data object PickPlan : Sheet
+    data class CopyTraining(val latest: LocalDate) : Sheet
 }
 
 @Composable
@@ -217,7 +218,7 @@ fun DayScreen(
                             onOpen = { sheet = Sheet.Entry(it) },
                         )
                     }
-                    item { TrainingCard(ui.workouts, onAdd = { sheet = Sheet.PickPlan }, onOpen = onOpenWorkout) }
+                    item { TrainingCard(ui.workouts, ui.burned, onAdd = { sheet = Sheet.PickPlan }, onOpen = onOpenWorkout) }
                 }
             }
         }
@@ -225,6 +226,7 @@ fun DayScreen(
 
     val ui by viewModel.day(day).collectAsStateWithLifecycle()
     val plans by viewModel.plans.collectAsStateWithLifecycle()
+    val latestTraining by remember(day) { viewModel.latestTrainingDay(day) }.collectAsStateWithLifecycle(null)
     when (val open = sheet) {
         is Sheet.Entry -> EntrySheet(
             open.entry, onDismiss = { sheet = null }, onSave = { viewModel.update(it); sheet = null },
@@ -239,6 +241,11 @@ fun DayScreen(
             plans.orEmpty(), onDismiss = { sheet = null },
             onPick = { sheet = null; viewModel.startWorkout(it, day, onOpenWorkout) },
             onCreate = { sheet = null; onCreatePlan() },
+            onCopy = latestTraining?.let { latest -> { sheet = Sheet.CopyTraining(latest) } },
+        )
+        is Sheet.CopyTraining -> CopyTrainingSheet(
+            open.latest, viewModel::trainingDays, viewModel::workoutsOf, onDismiss = { sheet = null },
+            onCopy = { sheet = null; viewModel.copyTraining(it, day, onOpenWorkout) },
         )
         null -> Unit
     }
@@ -273,6 +280,7 @@ private fun CalorieCard(ui: DayUi) {
     val left = goal - ui.total.kcal
     val colors = MaterialTheme.metrics
     val goalLabel = when {
+        ui.burned != null -> R.string.goal_training_day
         ui.profile.trainingKcalGoal == ui.profile.kcalGoal -> R.string.goal
         ui.trainingDay -> R.string.goal_training_day
         else -> R.string.goal_rest_day
@@ -294,7 +302,10 @@ private fun CalorieCard(ui: DayUi) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                 CalorieStat(stringResource(R.string.eaten), ui.total.kcal)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                CalorieStat(stringResource(goalLabel), goal)
+                CalorieStat(
+                    stringResource(goalLabel), goal,
+                    ui.burned?.let { stringResource(R.string.goal_plus_burned, ui.profile.kcalGoal.grouped(), it.grouped()) },
+                )
             }
         }
         Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(16.dp)) {
@@ -306,10 +317,11 @@ private fun CalorieCard(ui: DayUi) {
 }
 
 @Composable
-private fun CalorieStat(label: String, kcal: Number) {
+private fun CalorieStat(label: String, kcal: Number, detail: String? = null) {
     Column {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Amount(kcal.grouped(), stringResource(R.string.kcal), MaterialTheme.typography.headlineMedium)
+        detail?.let { Caption(it) }
     }
 }
 
@@ -418,13 +430,16 @@ private fun MealCard(meal: Meal, entries: List<FoodEntryEntity>, onAdd: () -> Un
 }
 
 @Composable
-private fun TrainingCard(workouts: List<Workout>, onAdd: () -> Unit, onOpen: (Long) -> Unit) {
+private fun TrainingCard(workouts: List<Workout>, burned: Int?, onAdd: () -> Unit, onOpen: (Long) -> Unit) {
     AppCard(Modifier.fillMaxWidth(), padding = PaddingValues(top = 14.dp, bottom = if (workouts.isEmpty()) 14.dp else 6.dp)) {
         CardHeader(
             icon = { IconBadge(Icons.Rounded.FitnessCenter, MaterialTheme.metrics.training) },
             title = stringResource(R.string.training),
             subtitle = if (workouts.isEmpty()) stringResource(R.string.no_training)
-            else stringResource(R.string.volume_value, workouts.sumOf { it.volume }.grouped()),
+            else listOfNotNull(
+                stringResource(R.string.volume_value, workouts.sumOf { it.volume }.grouped()),
+                burned?.let { stringResource(R.string.burned_value, it.grouped()) },
+            ).joinToString(" · "),
             addLabel = stringResource(R.string.add_training), onAdd = onAdd,
         )
         workouts.forEachIndexed { i, workout ->
@@ -433,7 +448,7 @@ private fun TrainingCard(workouts: List<Workout>, onAdd: () -> Unit, onOpen: (Lo
             ListRow(
                 title = workout.entity.planName,
                 subtitle = workout.exercises.filter { it.sets.isNotEmpty() }.joinToString { it.exercise.name }
-                    .ifEmpty { stringResource(R.string.no_sets_yet) },
+                    .ifEmpty { workout.entity.note.trim().ifEmpty { stringResource(R.string.no_sets_yet) } },
                 value = pluralStringResource(R.plurals.sets, workout.setCount, workout.setCount),
                 onClick = { onOpen(workout.entity.id) },
             )

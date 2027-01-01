@@ -133,7 +133,7 @@ fun AppRoot(onboarded: Boolean) {
                             onOpenOptions = { openTab(OptionsKey) },
                         )
                     }
-                    entry<WorkoutKey> { key -> WorkoutScreen(key.id, onBack = ::back) }
+                    entry<WorkoutKey> { key -> WorkoutScreen(key.id, onBack = ::back, onOpenOptions = { openTab(OptionsKey) }) }
                     entry<GoalsKey> { GoalsScreen(onBack = ::back) }
                     entry<PlansKey> { PlansScreen(onBack = ::back, onEdit = { open(PlanEditorKey(it)) }) }
                     entry<PlanEditorKey> { key -> PlanEditorScreen(key.id, onBack = ::back) }

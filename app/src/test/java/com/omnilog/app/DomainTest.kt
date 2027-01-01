@@ -82,6 +82,14 @@ class ProfileFormTest {
         assertEquals(edited, ProfileForm.of(saved, 80.0))
     }
 
+    @Test fun `calories burned go on top of the rest day goal and replace the training goal`() {
+        val saved = form.withProposal(form.proposal()!!).withKcal("2000").copy(trainingKcal = "2400").toEntity()
+        assertEquals(2320, saved.kcalGoal(trainingDay = true, burned = 320))
+        val targets = saved.targets(trainingDay = true, burned = 320)
+        assertEquals(listOf(2320, saved.proteinGoal, saved.carbsGoal + 80, saved.fatGoal), listOf(targets.kcal, targets.proteinG, targets.carbsG, targets.fatG))
+        assertEquals(Targets(2000, saved.proteinGoal, saved.carbsGoal, saved.fatGoal), saved.targets(trainingDay = false))
+    }
+
     @Test fun `both calorie goals are required`() {
         val valid = form.withProposal(form.proposal()!!)
         assertTrue(valid.goalsValid)

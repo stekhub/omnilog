@@ -18,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +32,7 @@ class FoodRepository @Inject constructor(
     private val dao: FoodDao,
     private val off: OpenFoodFactsApi,
     private val usda: UsdaApi,
+    private val basics: BasicFoods,
     private val settings: SettingsRepository,
 ) {
     fun entries(day: LocalDate): Flow<List<FoodEntryEntity>> = dao.entries(day.toEpochDay())
@@ -38,13 +40,16 @@ class FoodRepository @Inject constructor(
     fun recent(query: String) = dao.recent(query.trim()).map { list -> list.map { it.toItem() } }
     fun favorites(query: String) = dao.favorites(query.trim()).map { list -> list.map { it.toItem() } }
 
+    /** Foods that come with the app, without going online. */
+    suspend fun basicFoods(query: String): List<FoodItem> = basics.search(query)
+
     suspend fun search(query: String): SearchResult = coroutineScope {
         val generic = async { attempt { usda.search(query, settings.usdaKey()) } }
         val packaged = async { attempt { off.search(query) } }
         val a = generic.await()
         val b = packaged.await()
         SearchResult(
-            foods = interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList())).distinctBy { it.key },
+            foods = interleave(basicFoods(query), a.getOrDefault(emptyList()), b.getOrDefault(emptyList())).distinctBy { it.key },
             failed = buildSet {
                 if (a.isFailure) add(FoodSource.USDA)
                 if (b.isFailure) add(FoodSource.OFF)
@@ -65,6 +70,22 @@ class FoodRepository @Inject constructor(
     suspend fun addEntries(day: LocalDate, meal: Meal, entries: List<NewEntry>) {
         val now = System.currentTimeMillis()
         dao.insertEntries(entries.map { entry(day, meal, it, null, now) })
+    }
+
+    /** Also keeps each item that has an amount in the history. The same name again replaces the earlier estimate. */
+    suspend fun addEstimate(day: LocalDate, meal: Meal, entries: List<NewEntry>) {
+        val now = System.currentTimeMillis()
+        dao.insertEntries(
+            entries.map { e ->
+                val food = e.toEstimatedFood()
+                val id = food?.let {
+                    upsert(it) { old ->
+                        it.toEntity().copy(id = old.id, favorite = old.favorite, lastAmountG = e.amountG, lastUsedAt = now)
+                    }
+                }
+                entry(day, meal, e, id, now)
+            },
+        )
     }
 
     suspend fun setFavorite(food: FoodItem, favorite: Boolean) {
@@ -98,12 +119,18 @@ class FoodRepository @Inject constructor(
         Result.failure(e)
     }
 
-    private fun <T> interleave(a: List<T>, b: List<T>): List<T> = buildList {
-        for (i in 0 until maxOf(a.size, b.size)) {
-            a.getOrNull(i)?.let(::add)
-            b.getOrNull(i)?.let(::add)
-        }
+    private fun <T> interleave(vararg lists: List<T>): List<T> = buildList {
+        for (i in 0 until lists.maxOf { it.size }) lists.forEach { list -> list.getOrNull(i)?.let(::add) }
     }
+}
+
+/** Null without an amount, because the history needs values per 100 g. V3__ai_food_history.sql builds the same key. */
+internal fun NewEntry.toEstimatedFood(): FoodItem? {
+    val grams = amountG?.takeIf { it > 0 } ?: return null
+    return FoodItem(
+        source = FoodSource.AI, externalId = name.trim().lowercase(Locale.ROOT), name = name.trim(),
+        per100g = macros * (100 / grams),
+    )
 }
 
 private fun FoodEntity.toItem() = FoodItem(

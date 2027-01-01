@@ -32,12 +32,15 @@ data class ProfileEntity(
     @ColumnInfo(name = "step_goal") val stepGoal: Int,
     @ColumnInfo(name = "training_kcal_goal", defaultValue = "0") val trainingKcalGoal: Int,
 ) {
-    fun kcalGoal(trainingDay: Boolean) = if (trainingDay) trainingKcalGoal else kcalGoal
-
-    fun targets(trainingDay: Boolean): Targets {
-        val rest = Targets(kcalGoal, proteinGoal, carbsGoal, fatGoal)
-        return if (trainingDay) CalorieCalculator.onTrainingDay(rest, trainingKcalGoal) else rest
+    /** Calories [burned] according to an estimate go on top of the rest day goal and replace the training day goal. */
+    fun kcalGoal(trainingDay: Boolean, burned: Int? = null) = when {
+        burned != null -> kcalGoal + burned
+        trainingDay -> trainingKcalGoal
+        else -> kcalGoal
     }
+
+    fun targets(trainingDay: Boolean, burned: Int? = null): Targets =
+        CalorieCalculator.onTrainingDay(Targets(kcalGoal, proteinGoal, carbsGoal, fatGoal), kcalGoal(trainingDay, burned))
 }
 
 @Entity(
@@ -149,6 +152,10 @@ data class WorkoutEntity(
     @ColumnInfo(name = "plan_id") val planId: Long?,
     @ColumnInfo(name = "plan_name") val planName: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(defaultValue = "") val note: String = "",
+    /** Estimated energy on top of resting, null without an estimate. */
+    @ColumnInfo(name = "burned_kcal") val burnedKcal: Int? = null,
+    @ColumnInfo(name = "burned_note", defaultValue = "") val burnedNote: String = "",
 )
 
 @Entity(

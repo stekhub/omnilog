@@ -22,7 +22,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
+        versionName = providers.gradleProperty("releaseName").orElse(providers.gradleProperty("appVersion")).get()
         // Current phones (arm64) and the emulator (x86_64). Leaves out two unused copies of the native libraries.
         ndk.abiFilters += listOf("arm64-v8a", "x86_64")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
